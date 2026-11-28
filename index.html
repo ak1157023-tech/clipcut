@@ -81,17 +81,17 @@ h1 span{
   margin:0 auto 26px;
 }
 .hero-logo{
-  width:86px;height:86px;
-  border-radius:26px;
+  width:92px;height:92px;
+  border-radius:28px;
   display:grid;place-items:center;
-  background:linear-gradient(145deg,rgba(255,255,255,.14),rgba(255,255,255,.04));
+  background:linear-gradient(145deg,rgba(255,255,255,.15),rgba(26,19,58,.72));
   backdrop-filter:var(--glass-blur);
   -webkit-backdrop-filter:var(--glass-blur);
-  border:1.5px solid rgba(255,255,255,.32);
-  box-shadow:0 18px 40px rgba(255,34,144,.28),0 0 28px rgba(157,92,255,.26),inset 0 1px 0 rgba(255,255,255,.4);
+  border:1.5px solid rgba(255,255,255,.34);
+  box-shadow:0 18px 40px rgba(255,34,144,.3),0 0 30px rgba(157,92,255,.28),inset 0 1px 0 rgba(255,255,255,.45);
   margin-bottom:14px;
 }
-.hero-logo svg{width:46px;height:46px}
+.hero-logo svg{width:52px;height:52px}
 
 /* Search & Upload Bar */
 .search{
@@ -568,13 +568,12 @@ a.btn{text-decoration:none;display:inline-block}
     font-weight:700;font-size:1.58rem;letter-spacing:-.02em;color:var(--ink);
   }
   .logo{
-    width:42px;height:42px;border-radius:14px;display:grid;place-items:center;flex:none;
-    background:var(--g);
-    box-shadow:0 8px 22px rgba(255,34,144,.42),inset 0 1px 0 rgba(255,255,255,.45);
+    width:44px;height:44px;border-radius:15px;display:grid;place-items:center;flex:none;
+    background:linear-gradient(145deg,rgba(255,255,255,.14),rgba(25,18,56,.85));
+    border:1.5px solid rgba(255,255,255,.28);
+    box-shadow:0 8px 22px rgba(255,34,144,.32),inset 0 1px 0 rgba(255,255,255,.4);
   }
-  .logo svg{width:24px;height:24px}
-  .logo svg path:first-child{stroke:#fff}
-  .logo svg path:last-child{fill:#fff;stroke:#fff}
+  .logo svg{width:26px;height:26px}
   .nlabel{padding:12px 12px 6px;font-size:.7rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--mut)}
   .side nav{display:flex;flex-direction:column;gap:6px;flex:1;overflow-y:auto;overflow-x:hidden}
   .side nav button{
@@ -819,7 +818,21 @@ main .sub,main .section-description,main .section-desc,main .title-description{d
 </head>
 <body>
 <aside class="side">
-  <div class="brand"><div class="logo"><svg width="38" height="38" viewBox="0 0 32 32" aria-hidden="true"><path d="M24.43 8.93A11 11 0 1 0 24.43 23.07" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/><path d="M13 11.5 21.5 16 13 20.5z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1.6" stroke-linejoin="round"/></svg></div>Clipcut</div>
+  <div class="brand">
+    <div class="logo">
+      <svg viewBox="0 0 32 32" aria-hidden="true">
+        <defs>
+          <linearGradient id="sideBrandGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#FF2290"/>
+            <stop offset="100%" stop-color="#FF8A50"/>
+          </linearGradient>
+        </defs>
+        <path d="M24.43 8.93A11 11 0 1 0 24.43 23.07" fill="none" stroke="url(#sideBrandGrad)" stroke-width="3.2" stroke-linecap="round"/>
+        <path d="M13 11.5 21.5 16 13 20.5z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1.6" stroke-linejoin="round"/>
+      </svg>
+    </div>
+    Clipcut
+  </div>
   <div class="nlabel">Menu</div>
   <nav aria-label="Main"><button data-v="home" class="on"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></span><span class="nm">Home</span></button><button data-v="history"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg></span><span class="nm">Download History</span></button></nav>
   <div class="sbot">
@@ -1104,7 +1117,6 @@ function route(){const v=SLIDES.includes(location.hash.slice(1))?location.hash.s
 function goSlide(d){}
 $("#pgPrev").onclick=()=>goSlide(-1);$("#pgNext").onclick=()=>goSlide(1);
 document.querySelectorAll(".pager .dot").forEach((d,k)=>d.onclick=()=>{location.hash=SLIDES[k]==="home"?"":SLIDES[k]});
-/* swipe left / right on a phone to move to the next / previous slide (not while dragging inside the player, timeline, text or sliders) */
 let swX=0,swY=0,swOk=false;
 document.addEventListener("touchstart",e=>{const t=e.touches[0];swX=t.clientX;swY=t.clientY;swOk=e.touches.length===1&&!document.querySelector(".pbox.big")&&!e.target.closest(".tl,.pbox,.wrbox,input,textarea,select,.tw,.layers,.pgrid,.menu,.tlist,.tpan,.seg")},{passive:true});
 document.addEventListener("touchend",e=>{if(!swOk)return;swOk=false;const t=e.changedTouches[0],dx=t.clientX-swX,dy=t.clientY-swY;if(Math.abs(dx)>90&&Math.abs(dx)>Math.abs(dy)*2)goSlide(dx<0?1:-1)},{passive:true});
@@ -1191,7 +1203,6 @@ $("#wmon").onchange=()=>{$("#wmfields").hidden=!$("#wmon").checked};
 $("#search").onclick=search;$("#dl").onclick=download;
 $("#url").addEventListener("keydown",e=>{if(e.key==="Enter")search()});
 
-/* ---------- video player: Play/Pause, seek, double-click to enlarge, drag the corner to resize ---------- */
 let bigBox=null;
 function makePlayer(v,hk){hk=hk||{};
  const box=document.createElement("div");box.className="pbox";
@@ -1229,7 +1240,6 @@ function makePlayer(v,hk){hk=hk||{};
  return{box,stage}}
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&bigBox){bigBox.classList.remove("big");bigBox=null;document.body.style.overflow=""}});
 
-/* ---------- reusable "+ add file" bar with upload / link loading (used by Export and Text) ---------- */
 function loaderHTML(p,photo,link){return`<div class="search"><div class="pw"><button class="btn pri plus" id="${p}plus" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Add file">+</button>
 <div class="menu" id="${p}menu" role="menu" hidden>${photo?'<button role="menuitem" data-a="photo">Photo</button>':""}<button role="menuitem" data-a="video">Video</button>${link?'<button role="menuitem" data-a="link">Link</button>':""}</div></div>
 <span class="hint" id="${p}hint">Tap + to add ${photo?"a Photo or Video":"a Video or Link"}</span>
@@ -1295,7 +1305,6 @@ const P=t=>{const a=String(t).trim().split(":");if(a.length>3||a.some(v=>v.trim(
 fetch("/api/config").then(r=>r.json()).then(c=>{C.max=c.max_bytes;C.limit=c.limit;document.querySelectorAll(".lim").forEach(e=>e.textContent=c.limit);
  if(!c.clip)csay("Clip needs FFmpeg on the server.",1)}).catch(()=>{});
 
-/* + menu */
 const menu=$("#menu");
 function closeMenu(){menu.hidden=true;$("#plus").setAttribute("aria-expanded","false")}
 $("#plus").onclick=e=>{e.stopPropagation();menu.hidden=!menu.hidden;$("#plus").setAttribute("aria-expanded",String(!menu.hidden))};
@@ -1310,7 +1319,6 @@ menu.onclick=e=>{const a=e.target.dataset.a;if(!a)return;closeMenu();
 function clipFail(name,msg){csay(msg,1);addHist({name,format:"CLIP",quality:"",date:new Date().toISOString(),status:"Failed"})}
 function lockUI(on){C.busy=on;$("#cgo").disabled=on||!(C.src&&C.src.id);$("#loadlink").disabled=on}
 
-/* show a source in the workspace */
 function setSource(s,preview){
  C.src=s;C.clips=[];$("#cres").hidden=true;
  const img=s.kind==="image";
@@ -1342,7 +1350,6 @@ function addClip(quiet){const a=P($("#cs").value),b=P($("#ce").value);
  C.clips.push({start:a,end:b});renderClips();if(!quiet)csay("");return true}
 $("#cadd").onclick=()=>addClip();
 
-/* upload from device */
 function upload(file,kind){return new Promise((res,rej)=>{
  const x=new XMLHttpRequest();C.xhr=x;x.open("POST","/api/upload");
  x.upload.onprogress=e=>{if(e.lengthComputable)cphase("Uploading",e.loaded/e.total*100,e.loaded,e.total)};
@@ -1366,14 +1373,12 @@ async function pickFile(file,kind){
 $("#fvideo").onchange=e=>{const f=e.target.files[0];e.target.value="";pickFile(f,"video")};
 $("#fphoto").onchange=e=>{const f=e.target.files[0];e.target.value="";pickFile(f,"image")};
 
-/* poll a server job */
 async function pollJob(id,sig,onp){for(;;){await sleep(250);
  const j=await(await api("/api/jobs/"+id,sig)).json();
  if(j.status==="error")throw new Error(j.error||"Failed.");
  if(j.status==="cancelled")throw new DOMException("","AbortError");
  if(j.status==="ready")return j;onp(j)}}
 
-/* source from a link */
 async function loadLink(){
  const url=$("#clipurl").value.trim();if(!url)return csay("Paste a link first.",1);
  if(C.busy)return;csay("");lockUI(true);$("#cprog").hidden=false;$("#cres").hidden=true;cphase("Starting…",null);
@@ -1386,7 +1391,6 @@ async function loadLink(){
 $("#loadlink").onclick=loadLink;
 $("#clipurl").addEventListener("keydown",e=>{if(e.key==="Enter")loadLink()});
 
-/* create clips */
 async function makeClips(){
  const s=C.src;if(!s||!s.id||C.busy)return;csay("");
  const img=s.kind==="image";
@@ -1414,7 +1418,6 @@ function showResult(id,files){const box=$("#cfiles");
 $("#ccancel").onclick=()=>{if(!C.busy)return;C.xhr&&C.xhr.abort();C.ctrl&&C.ctrl.abort();if(C.job)fetch("/api/jobs/"+C.job,{method:"DELETE"})};
 
 /* ===== timeline editor ===== */
-/*MODEL*/
 const TL={segs:[],sel:-1,ph:0,dur:0,cur:0,N:8,asp:0,undo:[],redo:[],th:[],tok:0,url:"",playing:false};
 const tlTotal=()=>TL.segs.reduce((s,g)=>s+g.b-g.a,0);
 const tlStart=i=>TL.segs.slice(0,i).reduce((s,g)=>s+g.b-g.a,0);
@@ -1432,7 +1435,6 @@ function tlSplit(){const{i,off}=tlLoc(TL.ph),g=TL.segs[i],cut=g.a+off;
 function tlDelete(){if(TL.sel<0)return"none";if(TL.segs.length<2)return"last";
  tlPush();TL.segs.splice(TL.sel,1);TL.ph=tlStart(Math.min(TL.sel,TL.segs.length-1));TL.sel=-1;return"ok"}
 function tlParts(){const o=[];for(const g of TL.segs){const p=o[o.length-1];if(p&&Math.abs(p[1]-g.a)<0.001)p[1]=g.b;else o.push([g.a,g.b])}return o}
-/*ENDMODEL*/
 const tsay=(t,e)=>{$("#tMsg").textContent=t||"";$("#tMsg").className="hint"+(e?" err":"")};
 function tlHead(){const W=$("#tlv").clientWidth,tot=tlTotal();
  $("#tPh").style.left=(tot?Math.min(Math.max(W-2,0),TL.ph/tot*W):0)+"px";
@@ -1570,7 +1572,6 @@ makeLoader("tx",Tx,{link:false,photo:true,hist:"TEXT",lock:txLock,
  check:s=>(s.kind==="video"||s.kind==="image")?null:"Please choose a photo or a video.",
  onSource(s,preview){txOpen(s,null,preview,true)},onReady(){txLock(false)},onFail(){$("#txw").hidden=true}});
 
-/* draw one text layer to a transparent canvas at the video's real resolution (preview and export use this same picture) */
 const hexA=(h,a)=>{const n=parseInt(h.slice(1),16);return`rgba(${n>>16&255},${n>>8&255},${n&255},${a})`};
 function drawText(L,VW,VH){
  const fs=L.size/100*VH,lines=String(L.text||" ").split("\n"),c=document.createElement("canvas"),x=c.getContext("2d");
@@ -1590,7 +1591,6 @@ function drawText(L,VW,VH){
   x.fillStyle=L.color;if(L.shadow&&sw<=0)shOn();x.fillText(l,ax,y);shOff()});
  return{c}}
 
-/* open a photo or video in the Text section (range = [start,end] when it is one clip of a bigger video) */
 function txOpen(s,range,preview,fresh){
  Tx.src=s;Tx.range=range;Tx.photo=s.kind==="image";Tx.pv=false;if(fresh)Tx.origin=null;
  Tx.layers=[];Tx.sel=-1;txL.replaceChildren();$("#txres").hidden=true;txsay("");Tx.vw=Tx.vh=0;
@@ -1629,7 +1629,6 @@ function txDel(){const L=Tx.layers[Tx.sel];if(!L)return txsay("Select a text fir
  L._el.remove();Tx.layers.splice(Tx.sel,1);Tx.sel=Math.min(Tx.sel,Tx.layers.length-1);Tx.layers.forEach((l,k)=>l._el.classList.toggle("sel",k===Tx.sel));txList();txFill();txsay("Text deleted.")}
 $("#txAdd").onclick=txAdd;$("#txDel").onclick=txDel;
 
-/* style panel (tabs: Text / Style / Effects / Timing) */
 const rng=(k,min,max,step=1)=>`<div class="r"><input type="range" data-k="${k}" min="${min}" max="${max}" step="${step}"><output data-o="${k}"></output></div>`;
 $("#txpanel").innerHTML=`
 <div data-g="t">
@@ -1683,7 +1682,6 @@ $("#txpanel").addEventListener("click",e=>{const L=Tx.layers[Tx.sel];if(!L)retur
  else if(b.dataset.now){const t=txRel();if(b.dataset.now==="start"){const d=Math.max(.2,L.end-L.start);L.start=t;if(L.end<=t)L.end=t+d}else if(t>L.start)L.end=t;else txsay("End must be after Start.",1);txFill()}
  else if(b.dataset.px){const hw=(L._w||0)/Tx.vw/2,hh=(L._h||0)/Tx.vh/2;L.cx=Math.min(1-hw,Math.max(hw,+b.dataset.px));L.cy=Math.min(1-hh,Math.max(hh,+b.dataset.py));L._el.style.left=L.cx*100+"%";L._el.style.top=L.cy*100+"%"}});
 
-/* live preview: show each text only during its time, with its animation */
 function txAnim(L,t){if(!txTimed())return{o:1,dx:0,dy:0};if(Tx.photo)return{o:1,dx:0,dy:0};
  const inW=t>=L.start&&t<=L.end;let o=inW?1:0,dx=0,dy=0;
  if(inW){const p=Math.min(1,Math.max(0,(t-L.start)/L.animDur)),q=1-p;
@@ -1697,7 +1695,6 @@ function txLoop(){if(!$("#text").hidden&&Tx.src&&!Tx.photo){
  requestAnimationFrame(txLoop)}
 requestAnimationFrame(txLoop);
 
-/* Save / Download */
 function txShow(id,files){resultItems($("#txfiles"),id,files);$("#txres").hidden=false}
 async function txRun(mode){
  if(Tx.busy||!Tx.src)return;if(!Tx.src.id)return txsay("Please wait until the upload finishes.",1);
@@ -1717,7 +1714,6 @@ async function txRun(mode){
  Tx.job=null;txLock(false)}
 $("#txSave").onclick=()=>txRun("save");$("#txDl").onclick=()=>txRun("download");
 
-/* Clip -> Text */
 function sendToText(i){const c=C.clips[i],s=C.src;if(!s||!s.id)return csay("Please wait until the upload finishes.",1);
  if(s.kind!=="video")return csay("Text can be added to videos.",1);
  if(c.src)txOpen({id:c.src,name:s.name+" (clip "+(i+1)+")",kind:"video"},null,"/api/source/"+c.src+"/stream",true);
@@ -1767,7 +1763,6 @@ async function shAnalyze(){const s=SH.src;if(!s||!s.id||SH.busy)return;
 $("#shGo").onclick=shAnalyze;
 addEventListener("hashchange",()=>{if(location.hash!=="#shorts")document.querySelectorAll("#shgrid video").forEach(v=>v.pause())});
 
-
 /* ---------- Watermark Remover ---------- */
 const WR={src:null,busy:false,xhr:null,ctrl:null,job:null,blob:null,mode:"auto",regs:[]};
 $("#wrsrc").innerHTML=loaderHTML("wr",true,true);
@@ -1810,7 +1805,6 @@ function wrShow(id,files){const f=files[0],im=wrIsImg(),url="/api/jobs/"+id+"/fi
  out.replaceChildren(m);
  const a=$("#wrdl");a.href=url;a.download=f.name;a.title=fmt(f.size);
  $("#wrres").hidden=false;$("#wrres").scrollIntoView({behavior:"smooth",block:"start"})}
-/* ---- local (in-browser) remover: used when the server has no AI endpoint ---- */
 function wrInpaint(ctx,W,H,r,iters,noise){
  const x0=Math.max(0,Math.round(r.x*W)),y0=Math.max(0,Math.round(r.y*H));
  const rw=Math.min(W-x0,Math.max(1,Math.round(r.w*W))),rh=Math.min(H-y0,Math.max(1,Math.round(r.h*H)));
@@ -1911,7 +1905,6 @@ addEventListener("hashchange",()=>{if(location.hash!=="#wmremover")document.quer
   if(a==="clear"){try{localStorage.removeItem("vdp_hist")}catch{}renderHist()}
   else if(a==="logout")location.href="/logout"}}
 
-/* keys 1-6 open the tools, 0 = Home */
 document.addEventListener("keydown",e=>{if(e.ctrlKey||e.metaKey||e.altKey||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;
  const i=+e.key;if(i>=1&&i<SLIDES.length)location.hash=SLIDES[i];else if(e.key==="0")location.hash=""});
 
