@@ -640,34 +640,36 @@ a.btn{text-decoration:none;display:inline-block}
   main{flex:1 1 auto;min-width:0}
 }
 
-/* ===== Mobile Glass Top Bar ===== */
+/* ===== Mobile Glass Top Bar (Slimmed Home & History Buttons) ===== */
 @media(max-width:860px){
   .sbot,.brand,.nlabel{display:none}
   .side{
     position:sticky;top:0;inset:0 0 auto 0;width:100%;height:auto;
-    background:rgba(24,17,56,.78);
+    background:rgba(24,17,56,.82);
     backdrop-filter:blur(20px);
     -webkit-backdrop-filter:blur(20px);
-    border-bottom:1.5px solid rgba(255,255,255,.18);
-    padding:calc(8px + env(safe-area-inset-top)) 12px 8px;
+    border-bottom:1px solid rgba(255,255,255,.16);
+    padding:calc(5px + env(safe-area-inset-top)) 10px 5px;
     z-index:60;
   }
-  .side nav{display:flex;flex-direction:row;justify-content:center;gap:8px;width:100%}
+  .side nav{display:flex;flex-direction:row;justify-content:center;gap:6px;width:100%}
   .side nav button{
-    flex:1;display:flex;align-items:center;justify-content:center;gap:8px;
-    padding:10px 12px;border-radius:14px;
-    border:1px solid rgba(255,255,255,.18);
-    background:rgba(255,255,255,.07);
-    color:var(--mut);font:inherit;font-size:.88rem;font-weight:600;cursor:pointer;
+    flex:1;min-height:36px;display:flex;align-items:center;justify-content:center;gap:6px;
+    padding:6px 10px;border-radius:10px;
+    border:1px solid rgba(255,255,255,.16);
+    background:rgba(255,255,255,.06);
+    color:var(--mut);font:inherit;font-size:.8rem;font-weight:600;line-height:1.1;cursor:pointer;
+    white-space:nowrap;
   }
-  .side nav button .ic svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .side nav button .ic{display:inline-flex;align-items:center;justify-content:center;flex:none}
+  .side nav button .ic svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
   .side nav button.on{
     background:var(--g);
     border-color:transparent;
     color:#fff;
-    box-shadow:0 6px 20px rgba(255,34,144,.42);
+    box-shadow:0 4px 14px rgba(255,34,144,.35);
   }
-  main{padding:24px 14px 70px}
+  main{padding:18px 14px 70px}
 }
 
 /* ===== Slides & Pager ===== */
@@ -693,7 +695,7 @@ a.btn{text-decoration:none;display:inline-block}
   transition:all .24s cubic-bezier(.2,.8,.2,1);
   animation:in .4s ease both;
 }
-.tool:nth-child(2){animation-delay:.04s}.tool:nth-child(3){animation-delay:.08s}.tool:nth-child(4){animation-delay:.12s}.tool:nth-child(5){animation-delay:.16s}.tool:nth-child(6){animation-delay:.2s}
+.tool:nth-child(2){animation-delay:.04s}.tool:nth-child(3){animation-delay:.08s}.tool:nth-child(4){animation-delay:.12s}.tool:nth-child(5){animation-delay:.16s}.tool:nth-child(6){animation-delay:.2s}.tool:nth-child(7){animation-delay:.24s}
 .tool:hover,.tool:focus-visible{
   transform:translateY(-4px);
   background:rgba(42,31,88,.88);
@@ -736,7 +738,7 @@ a.btn{text-decoration:none;display:inline-block}
 /* Clean section headings */
 main .sub,main .section-description,main .section-desc,main .title-description{display:none!important}
 
-/* ===== Best Shorts AI ===== */
+/* ===== Best Shorts AI & Dream Image AI ===== */
 .aibox{
   display:flex;align-items:center;gap:14px;margin-top:16px;padding:15px 18px;
   border:1.5px solid rgba(255,138,80,.45);
@@ -786,6 +788,59 @@ main .sub,main .section-description,main .section-desc,main .title-description{d
 .shsc span{flex:1;height:6px;border-radius:99px;background:rgba(15,10,36,.8);overflow:hidden}
 .shsc i{display:block;height:100%;background:var(--g);border-radius:99px}
 .shb .btn{text-align:center}
+
+/* ===== Dream Image Studio ===== */
+.digrid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.95fr);gap:18px;align-items:start}
+@media(max-width:900px){.digrid{grid-template-columns:minmax(0,1fr)}}
+.diprompt{
+  width:100%;min-height:126px;resize:vertical;
+  background:rgba(17,12,41,.75);border:1.5px solid rgba(255,255,255,.2);
+  border-radius:16px;color:var(--ink);font:inherit;font-size:.95rem;
+  padding:14px 16px;outline:none;transition:.2s;
+}
+.diprompt:focus{
+  background:rgba(17,12,41,.92);border-color:#FF5B79;
+  box-shadow:0 0 0 3px rgba(255,34,144,.22);
+}
+.diprompt::placeholder{color:#8E87B8}
+.dicontrols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}
+@media(max-width:540px){.dicontrols{grid-template-columns:1fr}}
+.difield{display:flex;flex-direction:column;gap:6px}
+.difield label{font-size:.82rem;font-weight:600;color:var(--mut)}
+.difield select{
+  width:100%;background:rgba(17,12,41,.75);border:1.5px solid rgba(255,255,255,.2);
+  border-radius:14px;color:var(--ink);font:inherit;font-size:.9rem;font-weight:500;padding:11px 14px;
+}
+.difield select:focus{outline:none;border-color:#FF5B79}
+.diref{
+  display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px;
+  padding:12px 14px;border-radius:16px;
+  background:rgba(17,12,41,.55);border:1px solid rgba(255,255,255,.15);
+}
+.diref img{width:54px;height:54px;object-fit:cover;border-radius:10px;border:1px solid rgba(255,255,255,.25)}
+.diactions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:16px}
+.diactions .span2{grid-column:1/-1}
+@media(max-width:520px){.diactions{grid-template-columns:1fr}.diactions .span2{grid-column:auto}}
+.dipreview-box{
+  min-height:280px;display:grid;place-items:center;
+  background:#0D0922;border-radius:20px;overflow:hidden;
+  border:1.5px solid rgba(255,255,255,.24);padding:12px;
+}
+.dipreview-box img{max-width:100%;max-height:460px;width:auto;height:auto;border-radius:14px;display:block}
+.diempty{color:var(--mut);font-size:.9rem;text-align:center;padding:24px 12px}
+.dihist-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px;margin-top:12px}
+.dihist-card{
+  background:var(--panel-strong);border:1.5px solid var(--line-soft);border-radius:18px;
+  overflow:hidden;display:flex;flex-direction:column;box-shadow:0 12px 26px rgba(10,7,28,.35);
+}
+.dihist-card img{width:100%;aspect-ratio:1/1;object-fit:cover;background:#0D0922;display:block}
+.dihist-body{padding:12px;display:grid;gap:8px}
+.dihist-prompt{
+  font-size:.82rem;font-weight:600;color:var(--ink);
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+}
+.dihist-meta{font-size:.74rem;color:var(--mut)}
+.dihist-btns{display:flex;gap:6px;flex-wrap:wrap}
 
 /* ===== Watermark Remover ===== */
 .wrbox{
@@ -867,6 +922,106 @@ main .sub,main .section-description,main .section-desc,main .title-description{d
     <a class="tool" href="#text"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7V5h16v2M9 20h6M12 5v15"/></svg></span><b>Text</b><i class="go-ar">Open &rarr;</i></a>
     <a class="tool pk" href="#shorts"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg></span><b>Best Shorts AI</b><i class="go-ar">Open &rarr;</i></a>
     <a class="tool" href="#wmremover"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3s6 6.2 6 10.5a6 6 0 0 1-12 0C6 9.2 12 3 12 3z"/><path d="M4 4l16 16"/></svg></span><b>Watermark Remover</b><i class="go-ar">Open &rarr;</i></a>
+    <a class="tool" href="#dreamimage"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.5"/><path d="M21 15l-5-5L5 20"/></svg></span><b>Dream Image</b><i class="go-ar">Open &rarr;</i></a>
+  </div>
+</section>
+
+<section id="dreamimage" hidden>
+  <h1>Dream <span>Image</span></h1>
+  <div class="digrid">
+    <div class="card" style="padding:20px">
+      <div class="difield">
+        <label for="diPrompt">Describe your image, edit, meme, social post, or graphic design</label>
+        <textarea id="diPrompt" class="diprompt" placeholder="Describe what you want to create or edit—e.g. 'Turn this photo into a 3D cartoon character', 'Create a bold YouTube thumbnail for a tech review', 'Replace background with a sunset beach', or 'Funny cat wearing sunglasses with caption...'"></textarea>
+      </div>
+
+      <div class="diref">
+        <input type="file" id="diFile" accept="image/*" hidden>
+        <button class="btn ghost sm" id="diUploadBtn" type="button">Upload Image</button>
+        <button class="btn ghost sm" id="diRemoveRefBtn" type="button" hidden>Remove Reference</button>
+        <img id="diRefThumb" alt="" hidden>
+        <span class="hint" id="diRefInfo" style="padding:0;font-size:.82rem">Optional: upload a photo for AI photo editing, funny edits, social/graphic designs, or image transformation.</span>
+      </div>
+
+      <div class="dicontrols">
+        <div class="difield">
+          <label for="diMode">Studio Mode</label>
+          <select id="diMode">
+            <option value="AI Image Generation">AI Image Generation</option>
+            <option value="AI Photo Editing">AI Photo Editing</option>
+            <option value="Funny Image Creator">Funny Image Creator</option>
+            <option value="Social Media Design Studio">Social Media Design Studio</option>
+            <option value="Professional Graphic Design">Professional Graphic Design</option>
+            <option value="AI Image Transformation">AI Image Transformation</option>
+          </select>
+        </div>
+
+        <div class="difield">
+          <label for="diStyle">Style</label>
+          <select id="diStyle">
+            <option value="Realistic">Realistic</option>
+            <option value="Cinematic">Cinematic</option>
+            <option value="3D">3D</option>
+            <option value="Cartoon">Cartoon</option>
+            <option value="Anime">Anime</option>
+            <option value="Artistic">Artistic</option>
+            <option value="Commercial & Graphic Design">Commercial &amp; Graphic Design</option>
+          </select>
+        </div>
+
+        <div class="difield">
+          <label for="diAspect">Aspect Ratio</label>
+          <select id="diAspect">
+            <option value="1:1">1:1 Square</option>
+            <option value="16:9">16:9 Landscape</option>
+            <option value="9:16">9:16 Portrait</option>
+            <option value="4:5">4:5 Social Media</option>
+            <option value="3:2">3:2 Photography</option>
+          </select>
+        </div>
+
+        <div class="difield">
+          <label for="diQuality">Quality</label>
+          <select id="diQuality">
+            <option value="Standard">Standard</option>
+            <option value="High" selected>High</option>
+            <option value="Ultra HD">Ultra HD</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="diactions">
+        <button class="btn pri go span2" id="diGenerate" type="button">Generate Image</button>
+        <button class="btn ghost" id="diRegen" type="button" disabled>Regenerate</button>
+        <button class="btn ghost" id="diEditAgain" type="button" disabled>Edit Again</button>
+        <button class="btn ghost span2" id="diClear" type="button">Clear</button>
+      </div>
+
+      <div id="diMsg" class="cm" role="status"></div>
+      <div class="aibox" id="diAiBox" hidden>
+        <div class="orb"></div>
+        <div><b>AI Creative Studio is working</b><small id="diAiStatus">Sending request to AI model…</small></div>
+      </div>
+    </div>
+
+    <div class="card" style="padding:20px">
+      <h3 style="margin:0 0 12px;color:var(--mut);font-size:.96rem">Generated Preview</h3>
+      <div class="dipreview-box" id="diPreviewBox">
+        <div class="diempty" id="diEmpty">Your generated or edited image will appear here.</div>
+        <img id="diResultImg" alt="" hidden>
+      </div>
+      <div style="margin-top:14px">
+        <button class="btn pri go" id="diDownload" type="button" disabled>Download Image</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" style="padding:20px;margin-top:18px">
+    <div class="head" style="margin-bottom:10px">
+      <h2 style="font-size:1.25rem">Dream Image History</h2>
+      <button class="btn ghost sm" id="diClearHist" type="button">Clear history</button>
+    </div>
+    <div class="dihist-grid" id="diHistGrid"></div>
   </div>
 </section>
 
@@ -1091,7 +1246,7 @@ main .sub,main .section-description,main .section-desc,main .title-description{d
   <div class="hist" id="hist"></div>
 </section>
 
-<div class="pager" role="navigation" aria-label="Slides"><button id="pgPrev" type="button" aria-label="Previous slide">&#8249;</button><span class="dots"><button class="dot" type="button" aria-label="Home" title="Home"></button><button class="dot" type="button" aria-label="URL Downloader" title="URL Downloader"></button><button class="dot" type="button" aria-label="Export" title="Export"></button><button class="dot" type="button" aria-label="Clip" title="Clip"></button><button class="dot" type="button" aria-label="Text" title="Text"></button><button class="dot" type="button" aria-label="Best Shorts" title="Best Shorts"></button><button class="dot" type="button" aria-label="Watermark Remover" title="Watermark Remover"></button><button class="dot" type="button" aria-label="Download History" title="Download History"></button></span><button id="pgNext" type="button" aria-label="Next slide">&#8250;</button></div>
+<div class="pager" role="navigation" aria-label="Slides"><button id="pgPrev" type="button" aria-label="Previous slide">&#8249;</button><span class="dots"><button class="dot" type="button" aria-label="Home" title="Home"></button><button class="dot" type="button" aria-label="URL Downloader" title="URL Downloader"></button><button class="dot" type="button" aria-label="Export" title="Export"></button><button class="dot" type="button" aria-label="Clip" title="Clip"></button><button class="dot" type="button" aria-label="Text" title="Text"></button><button class="dot" type="button" aria-label="Best Shorts" title="Best Shorts"></button><button class="dot" type="button" aria-label="Watermark Remover" title="Watermark Remover"></button><button class="dot" type="button" aria-label="Dream Image" title="Dream Image"></button><button class="dot" type="button" aria-label="Download History" title="Download History"></button></span><button id="pgNext" type="button" aria-label="Next slide">&#8250;</button></div>
 </main>
 
 <script>
@@ -1103,12 +1258,13 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function api(p,o){const r=await fetch(p,o);if(!r.ok){let m="Request failed.";try{m=(await r.json()).error||m}catch{}throw new Error(m)}return r}
 
 /* navigation */
-const SLIDES=["home","downloader","export","clip","text","shorts","wmremover","history"],SLIDE_NAMES={home:"Home",downloader:"URL Downloader",export:"Export",clip:"Clip",text:"Text",shorts:"Best Shorts",wmremover:"Watermark Remover",history:"Download History"};
+const SLIDES=["home","downloader","export","clip","text","shorts","wmremover","dreamimage","history"],SLIDE_NAMES={home:"Home",downloader:"URL Downloader",export:"Export",clip:"Clip",text:"Text",shorts:"Best Shorts",wmremover:"Watermark Remover",dreamimage:"Dream Image",history:"Download History"};
 let slideNow=-1;
 function route(){const v=SLIDES.includes(location.hash.slice(1))?location.hash.slice(1):"home",i=SLIDES.indexOf(v),dir=slideNow<0||i===slideNow?"":(i>slideNow?"slide-r":"slide-l");
  SLIDES.forEach(x=>$("#"+x).hidden=x!==v);
  document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.v===v));
  if(v==="history")renderHist();
+ if(v==="dreamimage")renderDiHist();
  const sec=$("#"+v);sec.classList.remove("slide-l","slide-r");
  if(dir){void sec.offsetWidth;sec.classList.add(dir);sec.addEventListener("animationend",()=>sec.classList.remove("slide-l","slide-r"),{once:true})}
  slideNow=i;window.scrollTo({top:0});
@@ -1122,6 +1278,184 @@ document.addEventListener("touchstart",e=>{const t=e.touches[0];swX=t.clientX;sw
 document.addEventListener("touchend",e=>{if(!swOk)return;swOk=false;const t=e.changedTouches[0],dx=t.clientX-swX,dy=t.clientY-swY;if(Math.abs(dx)>90&&Math.abs(dx)>Math.abs(dy)*2)goSlide(dx<0?1:-1)},{passive:true});
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{location.hash=b.dataset.v==="home"?"":b.dataset.v});
 addEventListener("hashchange",route);
+
+/* ---------- Dream Image (AI Creative Studio) ---------- */
+const DI={busy:false,refId:null,refName:"",refUrl:"",refFile:null,outUrl:"",outName:"",lastReq:null};
+const DI_HIST_KEY="clipcut_dream_hist";
+const diSay=(t,e)=>{$("#diMsg").textContent=t||"";$("#diMsg").className="cm"+(e?" err":"")};
+function diSetBusy(on,status){
+  DI.busy=on;
+  $("#diGenerate").disabled=on;
+  $("#diUploadBtn").disabled=on;
+  $("#diRemoveRefBtn").disabled=on;
+  $("#diClear").disabled=on;
+  $("#diRegen").disabled=on||!DI.lastReq;
+  $("#diEditAgain").disabled=on||!DI.outUrl;
+  $("#diDownload").disabled=on||!DI.outUrl;
+  $("#diAiBox").hidden=!on;
+  if(status)$("#diAiStatus").textContent=status;
+}
+function diSetRef(meta,url,file){
+  if(DI.refUrl&&DI.refUrl.startsWith("blob:"))URL.revokeObjectURL(DI.refUrl);
+  DI.refId=meta?meta.id:null;
+  DI.refName=meta?meta.name:"";
+  DI.refUrl=url||"";
+  DI.refFile=file||null;
+  $("#diRefThumb").hidden=!url;
+  if(url)$("#diRefThumb").src=url;
+  $("#diRemoveRefBtn").hidden=!url;
+  $("#diRefInfo").textContent=url?(meta.name+(meta.id?" (ready)":" (uploading…)")):"Optional: upload a photo for AI photo editing, funny edits, social/graphic designs, or image transformation.";
+}
+$("#diUploadBtn").onclick=()=>$("#diFile").click();
+$("#diRemoveRefBtn").onclick=()=>{diSetRef(null,"",null);$("#diFile").value=""};
+$("#diFile").onchange=async e=>{
+  const f=e.target.files[0];e.target.value="";
+  if(!f)return;
+  if(!f.type.startsWith("image/"))return diSay("Please select a valid image file.",1);
+  if(f.size>C.max)return diSay('Failed: "'+f.name+'" exceeds the '+C.limit+' upload limit.',1);
+  diSay("");
+  const localUrl=URL.createObjectURL(f);
+  diSetRef({id:null,name:f.name},localUrl,f);
+  diSetBusy(true,"Uploading reference image…");
+  try{
+    const fd=new FormData();fd.append("kind","image");fd.append("file",f);
+    const upRes=await fetch("/api/upload",{method:"POST",body:fd});
+    const upJson=await upRes.json().catch(()=>({}));
+    if(!upRes.ok)throw new Error(upJson.error||"Reference image upload failed.");
+    DI.refId=upJson.id||null;
+    $("#diRefInfo").textContent=f.name+" (ready for AI editing)";
+  }catch(err){
+    diSetRef(null,"",null);
+    diSay(err.message||"Could not upload reference image.",1);
+  }
+  diSetBusy(false);
+};
+function diShowResult(dataUrl,fileName){
+  DI.outUrl=dataUrl;
+  DI.outName=fileName||("dream-image-"+Date.now()+".png");
+  $("#diEmpty").hidden=true;
+  $("#diResultImg").src=dataUrl;
+  $("#diResultImg").hidden=false;
+  $("#diDownload").disabled=false;
+  $("#diEditAgain").disabled=false;
+  $("#diRegen").disabled=!DI.lastReq;
+}
+function getDiHist(){
+  try{return JSON.parse(localStorage.getItem(DI_HIST_KEY)||"[]")}catch{return[]}
+}
+function saveDiHist(entry){
+  try{
+    const next=[entry,...getDiHist()].slice(0,24);
+    localStorage.setItem(DI_HIST_KEY,JSON.stringify(next));
+  }catch{}
+  renderDiHist();
+}
+function renderDiHist(){
+  const grid=$("#diHistGrid");if(!grid)return;
+  const list=getDiHist();
+  if(!list.length){
+    grid.innerHTML='<p style="color:var(--mut);grid-column:1/-1;margin:0">No generated Dream Images yet.</p>';
+    return;
+  }
+  grid.replaceChildren(...list.map(item=>{
+    const card=document.createElement("div");card.className="dihist-card";
+    const img=document.createElement("img");img.src=item.dataUrl;img.alt=item.prompt||"Generated image";img.loading="lazy";
+    const body=document.createElement("div");body.className="dihist-body";
+    const pr=document.createElement("div");pr.className="dihist-prompt";pr.textContent=item.prompt;
+    const meta=document.createElement("div");meta.className="dihist-meta";meta.textContent=[item.mode,item.style,item.aspectRatio,new Date(item.date).toLocaleString()].filter(Boolean).join(" · ");
+    const btns=document.createElement("div");btns.className="dihist-btns";
+    const dl=document.createElement("button");dl.type="button";dl.className="btn pri sm";dl.textContent="Download";
+    dl.onclick=()=>save(item.dataUrl,item.fileName||"dream-image.png");
+    const pv=document.createElement("button");pv.type="button";pv.className="btn ghost sm";pv.textContent="Preview";
+    pv.onclick=()=>{diShowResult(item.dataUrl,item.fileName||"dream-image.png");$("#diPreviewBox").scrollIntoView({behavior:"smooth",block:"nearest"})};
+    const del=document.createElement("button");del.type="button";del.className="btn ghost sm";del.textContent="Delete";
+    del.onclick=()=>{
+      const filtered=getDiHist().filter(x=>x.id!==item.id);
+      try{localStorage.setItem(DI_HIST_KEY,JSON.stringify(filtered))}catch{}
+      renderDiHist();
+    };
+    btns.append(pv,dl,del);
+    body.append(pr,meta,btns);
+    card.append(img,body);
+    return card;
+  }));
+}
+$("#diClearHist").onclick=()=>{try{localStorage.removeItem(DI_HIST_KEY)}catch{}renderDiHist()};
+async function runDreamImage(overrideReq){
+  if(DI.busy)return;
+  const prompt=overrideReq?overrideReq.prompt:$("#diPrompt").value.trim();
+  if(!prompt)return diSay("Please enter a prompt describing what you want to create or edit.",1);
+  if(DI.refFile&&!DI.refId)return diSay("Please wait for the reference image upload to finish.",1);
+  const reqPayload=overrideReq||{
+    prompt,
+    mode:$("#diMode").value,
+    style:$("#diStyle").value,
+    aspectRatio:$("#diAspect").value,
+    quality:$("#diQuality").value,
+    sourceId:DI.refId||null
+  };
+  DI.lastReq=reqPayload;
+  diSay("");
+  diSetBusy(true,reqPayload.sourceId?"Editing and transforming image with AI…":"Generating image with AI…");
+  try{
+    const res=await api("/api/dream-image",{method:"POST",headers:J,body:JSON.stringify(reqPayload)});
+    const json=await res.json();
+    if(!json.dataUrl)throw new Error("No image returned from the AI server.");
+    const fileName=json.fileName||("dream-image-"+Date.now()+".png");
+    diShowResult(json.dataUrl,fileName);
+    diSay("Image generated successfully.");
+    saveDiHist({
+      id:String(Date.now())+"_"+Math.random().toString(36).slice(2,7),
+      prompt:reqPayload.prompt,
+      mode:reqPayload.mode,
+      style:reqPayload.style,
+      aspectRatio:reqPayload.aspectRatio,
+      quality:reqPayload.quality,
+      dataUrl:json.dataUrl,
+      fileName,
+      date:new Date().toISOString()
+    });
+  }catch(err){
+    diSay(err.message||"AI image generation failed.",1);
+  }
+  diSetBusy(false);
+}
+$("#diGenerate").onclick=()=>runDreamImage(null);
+$("#diRegen").onclick=()=>{if(DI.lastReq)runDreamImage(Object.assign({},DI.lastReq))};
+$("#diEditAgain").onclick=async()=>{
+  if(!DI.outUrl||DI.busy)return;
+  try{
+    const blob=await(await fetch(DI.outUrl)).blob();
+    const f=new File([blob],DI.outName||"edited-image.png",{type:blob.type||"image/png"});
+    diSetRef({id:null,name:f.name},DI.outUrl,f);
+    diSetBusy(true,"Preparing generated image for further editing…");
+    const fd=new FormData();fd.append("kind","image");fd.append("file",f);
+    const upRes=await fetch("/api/upload",{method:"POST",body:fd});
+    const upJson=await upRes.json().catch(()=>({}));
+    if(!upRes.ok)throw new Error(upJson.error||"Could not load generated image as reference.");
+    DI.refId=upJson.id||null;
+    $("#diRefInfo").textContent=f.name+" (loaded for further AI editing)";
+    $("#diPrompt").focus();
+    diSay("Generated image loaded as reference. Describe your next edit.");
+  }catch(err){
+    diSay(err.message||"Could not prepare image for editing.",1);
+  }
+  diSetBusy(false);
+};
+$("#diDownload").onclick=()=>{if(DI.outUrl)save(DI.outUrl,DI.outName||"dream-image.png")};
+$("#diClear").onclick=()=>{
+  if(DI.busy)return;
+  $("#diPrompt").value="";
+  diSetRef(null,"",null);
+  DI.outUrl="";DI.outName="";DI.lastReq=null;
+  $("#diResultImg").removeAttribute("src");
+  $("#diResultImg").hidden=true;
+  $("#diEmpty").hidden=false;
+  $("#diRegen").disabled=true;
+  $("#diEditAgain").disabled=true;
+  $("#diDownload").disabled=true;
+  diSay("");
+};
 
 /* search */
 async function search(){
@@ -1411,8 +1745,7 @@ function showResult(id,files){const box=$("#cfiles");
  const zip=document.createElement("a");zip.className="btn pri go";zip.style.textAlign="center";zip.href="/api/jobs/"+id+"/zip";
  zip.textContent="Download all as ZIP ("+files.length+" file"+(files.length>1?"s":"")+")";
  box.replaceChildren(zip,...files.map(f=>{const d=document.createElement("div");d.className="item";
-  d.innerHTML="<div><b></b><small></small></div><a class='btn ghost'>Download</a>";
-  d.querySelector("b").textContent=f.name;d.querySelector("small").textContent=fmt(f.size);
+  d.innerHTML="<div><b></b><small></small></div><a class='btn ghost'>Download</a>";d.querySelector("b").textContent=f.name;d.querySelector("small").textContent=fmt(f.size);
   const a=d.querySelector("a");a.href="/api/jobs/"+id+"/files/"+f.i;a.download=f.name;return d}));
  $("#cres").hidden=false}
 $("#ccancel").onclick=()=>{if(!C.busy)return;C.xhr&&C.xhr.abort();C.ctrl&&C.ctrl.abort();if(C.job)fetch("/api/jobs/"+C.job,{method:"DELETE"})};
