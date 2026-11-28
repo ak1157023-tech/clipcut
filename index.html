@@ -7,10 +7,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
 <meta name="theme-color" content="#281E56">
-<link rel="manifest" href="/manifest.json">
-<link rel="apple-touch-icon" href="/icon.svg">
+<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2216%22 fill=%22%23FF2290%22/%3E%3Cpath d=%22M24 18l22 14-22 14z%22 fill=%22%23fff%22/%3E%3C/svg%3E">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<link rel="icon" href="/icon.svg">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2216%22 fill=%22%23FF2290%22/%3E%3Cpath d=%22M24 18l22 14-22 14z%22 fill=%22%23fff%22/%3E%3C/svg%3E">
 <style>
 :root{
   --bg:#22194B;
@@ -1270,7 +1269,7 @@ function route(){const v=SLIDES.includes(location.hash.slice(1))?location.hash.s
  slideNow=i;window.scrollTo({top:0});
  document.querySelectorAll(".pager .dot").forEach((d,k)=>{d.classList.toggle("on",k===i);d.setAttribute("aria-current",k===i?"true":"false")});
  $("#pgPrev").disabled=i===0;$("#pgNext").disabled=i===SLIDES.length-1}
-function goSlide(d){}
+function goSlide(d){const i=Math.min(SLIDES.length-1,Math.max(0,SLIDES.indexOf(location.hash.slice(1)>""&&SLIDES.includes(location.hash.slice(1))?location.hash.slice(1):"home")+d));location.hash=SLIDES[i]==="home"?"":SLIDES[i]}
 $("#pgPrev").onclick=()=>goSlide(-1);$("#pgNext").onclick=()=>goSlide(1);
 document.querySelectorAll(".pager .dot").forEach((d,k)=>d.onclick=()=>{location.hash=SLIDES[k]==="home"?"":SLIDES[k]});
 let swX=0,swY=0,swOk=false;
@@ -1319,11 +1318,10 @@ $("#diFile").onchange=async e=>{
   diSetBusy(true,"Uploading reference image…");
   try{
     const fd=new FormData();fd.append("kind","image");fd.append("file",f);
-    const upRes=await fetch("/api/upload",{method:"POST",body:fd});
-    const upJson=await upRes.json().catch(()=>({}));
-    if(!upRes.ok)throw new Error(upJson.error||"Reference image upload failed.");
-    DI.refId=upJson.id||null;
-    $("#diRefInfo").textContent=f.name+" (ready for AI editing)";
+    let upRes;try{upRes=await fetch("/api/upload",{method:"POST",body:fd})}catch{upRes=null}
+    const upJson=upRes?await upRes.json().catch(()=>({})):{};
+    if(upRes&&upRes.ok&&upJson.id){DI.refId=upJson.id;$("#diRefInfo").textContent=f.name+" (ready for AI editing)"}
+    else{diSetRef(null,"",null);diSay("Photo editing needs the server. Without a server, Dream Image makes new images from your text only.",1)}
   }catch(err){
     diSetRef(null,"",null);
     diSay(err.message||"Could not upload reference image.",1);
@@ -1381,6 +1379,32 @@ function renderDiHist(){
   }));
 }
 $("#diClearHist").onclick=()=>{try{localStorage.removeItem(DI_HIST_KEY)}catch{}renderDiHist()};
+
+/* ---- Dream Image: works without any server (Pollinations free AI) ---- */
+const DI_SIZES={"1:1":[1024,1024],"16:9":[1280,720],"9:16":[720,1280],"4:5":[896,1120],"3:2":[1200,800]};
+function diBlobToDataUrl(b){return new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>no(new Error("Could not read image."));r.readAsDataURL(b)})}
+function diShrink(dataUrl,max){return new Promise(ok=>{const im=new Image();im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext("2d").drawImage(im,0,0,c.width,c.height);ok(c.toDataURL("image/jpeg",.85))};im.onerror=()=>ok(dataUrl);im.src=dataUrl})}
+async function diBrowserGenerate(r){
+  const [w,h]=DI_SIZES[r.aspectRatio]||[1024,1024];
+  const styleTxt={"Realistic":"photorealistic, natural lighting","Cinematic":"cinematic, dramatic lighting, film still","3D":"3D render, octane render, soft lighting","Cartoon":"cartoon illustration, bold outlines, vibrant colors","Anime":"anime style, detailed, vibrant","Artistic":"artistic painting, expressive brush strokes","Commercial & Graphic Design":"clean professional graphic design, bold typography, commercial poster"}[r.style]||"";
+  const qTxt=r.quality==="Ultra HD"?"ultra detailed, 8k":r.quality==="High"?"highly detailed, sharp":"";
+  const full=[r.prompt,styleTxt,qTxt].filter(Boolean).join(", ").slice(0,900);
+  let lastErr;
+  for(let attempt=0;attempt<3;attempt++){
+    const seed=Math.floor(Math.random()*1e9);
+    const url="https://image.pollinations.ai/prompt/"+encodeURIComponent(full)+"?width="+w+"&height="+h+"&seed="+seed+"&nologo=true&model=flux";
+    try{
+      const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),90000);
+      const res=await fetch(url,{signal:ctl.signal});clearTimeout(t);
+      if(!res.ok)throw new Error("AI server busy (code "+res.status+").");
+      const blob=await res.blob();
+      if(!blob.type.startsWith("image/"))throw new Error("AI server did not return an image.");
+      let dataUrl=await diBlobToDataUrl(blob);
+      return {dataUrl,fileName:"dream-image-"+Date.now()+".png"};
+    }catch(e){lastErr=e;diSetBusy(true,"Retrying ("+(attempt+2)+"/3)…");await sleep(1500)}
+  }
+  throw new Error(((lastErr&&lastErr.message)||"AI image generation failed.")+" Please try again in a moment.");
+}
 async function runDreamImage(overrideReq){
   if(DI.busy)return;
   const prompt=overrideReq?overrideReq.prompt:$("#diPrompt").value.trim();
@@ -1398,9 +1422,16 @@ async function runDreamImage(overrideReq){
   diSay("");
   diSetBusy(true,reqPayload.sourceId?"Editing and transforming image with AI…":"Generating image with AI…");
   try{
-    const res=await api("/api/dream-image",{method:"POST",headers:J,body:JSON.stringify(reqPayload)});
-    const json=await res.json();
-    if(!json.dataUrl)throw new Error("No image returned from the AI server.");
+    let json;
+    try{
+      const res=await api("/api/dream-image",{method:"POST",headers:J,body:JSON.stringify(reqPayload)});
+      json=await res.json();
+      if(!json.dataUrl)throw new Error("No image");
+    }catch(serverErr){
+      /* no backend (e.g. GitHub Pages) -> generate directly in the browser */
+      diSetBusy(true,"Generating image with free AI (this can take 10-40 seconds)…");
+      json=await diBrowserGenerate(reqPayload);
+    }
     const fileName=json.fileName||("dream-image-"+Date.now()+".png");
     diShowResult(json.dataUrl,fileName);
     diSay("Image generated successfully.");
@@ -1411,7 +1442,7 @@ async function runDreamImage(overrideReq){
       style:reqPayload.style,
       aspectRatio:reqPayload.aspectRatio,
       quality:reqPayload.quality,
-      dataUrl:json.dataUrl,
+      dataUrl:await diShrink(json.dataUrl,768),
       fileName,
       date:new Date().toISOString()
     });
