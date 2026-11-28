@@ -942,6 +942,16 @@ main .sub,main .section-description,main .section-desc,main .title-description{d
         <span class="hint" id="diRefInfo" style="padding:0;font-size:.82rem">Optional: upload a photo for AI photo editing, funny edits, social/graphic designs, or image transformation.</span>
       </div>
 
+      <div class="diref" id="diKeyBox" style="flex-direction:column;align-items:stretch">
+        <div style="font-size:.85rem;font-weight:600">AI Key (photo edit + Bangla/English prompt)</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <input type="password" id="diKey" placeholder="Paste your Gemini API key here" autocomplete="off" style="flex:1;min-width:180px;background:rgba(17,12,41,.75);border:1.5px solid rgba(255,255,255,.2);border-radius:14px;color:#fff;font:inherit;font-size:.9rem;padding:11px 14px;outline:none">
+          <button class="btn ghost sm" id="diKeySave" type="button">Save</button>
+          <button class="btn ghost sm" id="diKeyDel" type="button" hidden>Remove</button>
+        </div>
+        <span class="hint" id="diKeyInfo" style="padding:0;font-size:.8rem">Free key: aistudio.google.com/apikey &mdash; key ta shudhu apnar browser e thake, file e na.</span>
+      </div>
+
       <div class="dicontrols">
         <div class="difield">
           <label for="diMode">Studio Mode</label>
@@ -1315,16 +1325,17 @@ $("#diFile").onchange=async e=>{
   diSay("");
   const localUrl=URL.createObjectURL(f);
   diSetRef({id:null,name:f.name},localUrl,f);
+  if(diGetKey()){$("#diRefInfo").textContent=f.name+" (ready for AI editing)";return}
   diSetBusy(true,"Uploading reference image…");
   try{
     const fd=new FormData();fd.append("kind","image");fd.append("file",f);
-    let upRes;try{upRes=await fetch("/api/upload",{method:"POST",body:fd})}catch{upRes=null}
-    const upJson=upRes?await upRes.json().catch(()=>({})):{};
-    if(upRes&&upRes.ok&&upJson.id){DI.refId=upJson.id;$("#diRefInfo").textContent=f.name+" (ready for AI editing)"}
-    else{diSetRef(null,"",null);diSay("Photo editing needs the server. Without a server, Dream Image makes new images from your text only.",1)}
+    const upRes=await fetch("/api/upload",{method:"POST",body:fd});
+    const upJson=await upRes.json().catch(()=>({}));
+    if(!upRes.ok||!upJson.id)throw new Error("no server");
+    DI.refId=upJson.id;$("#diRefInfo").textContent=f.name+" (ready for AI editing)";
   }catch(err){
-    diSetRef(null,"",null);
-    diSay(err.message||"Could not upload reference image.",1);
+    $("#diRefInfo").textContent=f.name+" (photo edit korte upore Gemini key save korun)";
+    diSay("Photo edit korte Gemini key lagbe. Upore key ta paste kore Save korun.",1);
   }
   diSetBusy(false);
 };
@@ -1380,6 +1391,51 @@ function renderDiHist(){
 }
 $("#diClearHist").onclick=()=>{try{localStorage.removeItem(DI_HIST_KEY)}catch{}renderDiHist()};
 
+
+/* ---- Gemini (Nano Banana) : photo edit + any language prompt ---- */
+const DI_KEY="clipcut_gemini_key";
+const diGetKey=()=>{try{return localStorage.getItem(DI_KEY)||""}catch{return""}};
+function diKeyUI(){const k=diGetKey();$("#diKeyDel").hidden=!k;$("#diKey").value="";$("#diKey").placeholder=k?"Key saved \u2713 (paste a new one to replace)":"Paste your Gemini API key here";
+  $("#diKeyInfo").textContent=k?"Gemini on: photo edit ar Bangla/English/Banglish prompt kaj korbe.":"Free key: aistudio.google.com/apikey \u2014 key ta shudhu apnar browser e thake, file e na."}
+$("#diKeySave").onclick=()=>{const v=$("#diKey").value.trim();if(!v)return diSay("Please paste your key first.",1);try{localStorage.setItem(DI_KEY,v)}catch{}diKeyUI();diSay("Key saved.")};
+$("#diKeyDel").onclick=()=>{try{localStorage.removeItem(DI_KEY)}catch{}diKeyUI();diSay("Key removed.")};
+diKeyUI();
+function diFileToB64(file,max){return new Promise((ok,no)=>{const u=URL.createObjectURL(file),im=new Image();
+  im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);
+    const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL("image/jpeg",.9).split(",")[1])};
+  im.onerror=()=>{URL.revokeObjectURL(u);no(new Error("Could not read the photo."))};im.src=u})}
+async function diGemini(r){
+  const key=diGetKey(),models=["gemini-3.1-flash-image","gemini-3.1-flash-lite-image","gemini-2.5-flash-image"];
+  const parts=[];
+  if(DI.refFile)parts.push({inline_data:{mime_type:"image/jpeg",data:await diFileToB64(DI.refFile,1536)}});
+  const text=DI.refFile?r.prompt:(r.prompt+(r.style&&r.style!=="Realistic"?"\n\nStyle: "+r.style+".":""));
+  parts.push({text});
+  const gen={responseModalities:["TEXT","IMAGE"]};
+  if(!DI.refFile)gen.imageConfig={aspectRatio:r.aspectRatio||"1:1"};
+  let lastErr="AI image generation failed.";
+  for(const m of models){
+    diSetBusy(true,(DI.refFile?"Editing your photo":"Generating image")+" with Gemini… (10-40 sec)");
+    let res,j;
+    try{
+      res=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+m+":generateContent",{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},body:JSON.stringify({contents:[{parts}],generationConfig:gen})});
+      j=await res.json().catch(()=>({}));
+    }catch(e){throw new Error("Internet / network problem. Please check your connection and try again.")}
+    if(!res.ok){
+      const msg=(j.error&&j.error.message)||("Error "+res.status);
+      if(res.status===400&&/api key/i.test(msg)||res.status===403&&/key|permission|denied/i.test(msg))throw new Error("Your Gemini key is not working. Please create a new key at aistudio.google.com/apikey and save it again.");
+      if(res.status===429)lastErr="Gemini free limit/quota shesh. Kichhukkhon por abar try korun (ba Google AI Studio te billing on korun).";
+      else lastErr=msg;
+      continue;
+    }
+    const cand=(j.candidates||[])[0],ps=(cand&&cand.content&&cand.content.parts)||[];
+    const img=ps.find(x=>x.inlineData||x.inline_data);
+    if(img){const d=img.inlineData||img.inline_data,mt=d.mimeType||d.mime_type||"image/png";
+      return {dataUrl:"data:"+mt+";base64,"+d.data,fileName:"dream-image-"+Date.now()+"."+(mt.includes("jpeg")?"jpg":"png")}}
+    const t=ps.map(x=>x.text||"").join(" ").trim();
+    lastErr=t?("AI image dey ni: "+t.slice(0,220)):((j.promptFeedback&&j.promptFeedback.blockReason)?"Prompt/photo ti AI safety filter e atke geche. Onno bhabe likhe try korun.":"AI image dey ni. Abar try korun.");
+  }
+  throw new Error(lastErr);
+}
 /* ---- Dream Image: works without any server (Pollinations free AI) ---- */
 const DI_SIZES={"1:1":[1024,1024],"16:9":[1280,720],"9:16":[720,1280],"4:5":[896,1120],"3:2":[1200,800]};
 function diBlobToDataUrl(b){return new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>no(new Error("Could not read image."));r.readAsDataURL(b)})}
@@ -1388,7 +1444,9 @@ async function diBrowserGenerate(r){
   const [w,h]=DI_SIZES[r.aspectRatio]||[1024,1024];
   const styleTxt={"Realistic":"photorealistic, natural lighting","Cinematic":"cinematic, dramatic lighting, film still","3D":"3D render, octane render, soft lighting","Cartoon":"cartoon illustration, bold outlines, vibrant colors","Anime":"anime style, detailed, vibrant","Artistic":"artistic painting, expressive brush strokes","Commercial & Graphic Design":"clean professional graphic design, bold typography, commercial poster"}[r.style]||"";
   const qTxt=r.quality==="Ultra HD"?"ultra detailed, 8k":r.quality==="High"?"highly detailed, sharp":"";
-  const full=[r.prompt,styleTxt,qTxt].filter(Boolean).join(", ").slice(0,900);
+  let pr=r.prompt;
+  if(/[\u0980-\u09FF]/.test(pr)){try{const t=await fetch("https://api.mymemory.translated.net/get?q="+encodeURIComponent(pr.slice(0,450))+"&langpair=bn|en");const tj=await t.json();const en=tj&&tj.responseData&&tj.responseData.translatedText;if(en&&!/MYMEMORY|QUERY LENGTH/i.test(en))pr=en}catch{}}
+  const full=[pr,styleTxt,qTxt].filter(Boolean).join(", ").slice(0,900);
   let lastErr;
   for(let attempt=0;attempt<3;attempt++){
     const seed=Math.floor(Math.random()*1e9);
@@ -1409,7 +1467,6 @@ async function runDreamImage(overrideReq){
   if(DI.busy)return;
   const prompt=overrideReq?overrideReq.prompt:$("#diPrompt").value.trim();
   if(!prompt)return diSay("Please enter a prompt describing what you want to create or edit.",1);
-  if(DI.refFile&&!DI.refId)return diSay("Please wait for the reference image upload to finish.",1);
   const reqPayload=overrideReq||{
     prompt,
     mode:$("#diMode").value,
@@ -1423,14 +1480,17 @@ async function runDreamImage(overrideReq){
   diSetBusy(true,reqPayload.sourceId?"Editing and transforming image with AI…":"Generating image with AI…");
   try{
     let json;
-    try{
-      const res=await api("/api/dream-image",{method:"POST",headers:J,body:JSON.stringify(reqPayload)});
-      json=await res.json();
-      if(!json.dataUrl)throw new Error("No image");
-    }catch(serverErr){
-      /* no backend (e.g. GitHub Pages) -> generate directly in the browser */
-      diSetBusy(true,"Generating image with free AI (this can take 10-40 seconds)…");
-      json=await diBrowserGenerate(reqPayload);
+    if(diGetKey()){json=await diGemini(reqPayload)}
+    else{
+      try{
+        const res=await api("/api/dream-image",{method:"POST",headers:J,body:JSON.stringify(reqPayload)});
+        json=await res.json();
+        if(!json.dataUrl)throw new Error("No image");
+      }catch(serverErr){
+        if(DI.refFile)throw new Error("Photo edit korte upore Gemini key save korun (free: aistudio.google.com/apikey).");
+        diSetBusy(true,"Generating image with free AI (this can take 10-40 seconds)…");
+        json=await diBrowserGenerate(reqPayload);
+      }
     }
     const fileName=json.fileName||("dream-image-"+Date.now()+".png");
     diShowResult(json.dataUrl,fileName);
@@ -1459,19 +1519,12 @@ $("#diEditAgain").onclick=async()=>{
     const blob=await(await fetch(DI.outUrl)).blob();
     const f=new File([blob],DI.outName||"edited-image.png",{type:blob.type||"image/png"});
     diSetRef({id:null,name:f.name},DI.outUrl,f);
-    diSetBusy(true,"Preparing generated image for further editing…");
-    const fd=new FormData();fd.append("kind","image");fd.append("file",f);
-    const upRes=await fetch("/api/upload",{method:"POST",body:fd});
-    const upJson=await upRes.json().catch(()=>({}));
-    if(!upRes.ok)throw new Error(upJson.error||"Could not load generated image as reference.");
-    DI.refId=upJson.id||null;
     $("#diRefInfo").textContent=f.name+" (loaded for further AI editing)";
     $("#diPrompt").focus();
-    diSay("Generated image loaded as reference. Describe your next edit.");
+    diSay(diGetKey()?"Generated image loaded as reference. Describe your next edit.":"Next edit er jonno upore Gemini key save korun.",!diGetKey());
   }catch(err){
     diSay(err.message||"Could not prepare image for editing.",1);
   }
-  diSetBusy(false);
 };
 $("#diDownload").onclick=()=>{if(DI.outUrl)save(DI.outUrl,DI.outName||"dream-image.png")};
 $("#diClear").onclick=()=>{
