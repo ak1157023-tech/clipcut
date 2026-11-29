@@ -1,4 +1,4 @@
-"""V-Downloader Pro - backend. Run: python app.py  (or gunicorn app:app)"""
+"""Clipcut - backend. Run: python app.py  (or gunicorn app:app)"""
 import base64, hashlib, hmac, ipaddress, os, re, shutil, socket, struct, subprocess, tempfile, threading, time, uuid, zipfile
 from datetime import timedelta
 from urllib.parse import urljoin, urlparse, unquote, quote
@@ -37,7 +37,7 @@ app.permanent_session_lifetime = timedelta(days=30)
 app.config.update(SESSION_COOKIE_SAMESITE="Lax", SESSION_COOKIE_SECURE=bool(os.environ.get("RENDER")))
 FAILS = {}
 LOGIN_PAGE = """<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>V-Downloader Pro - Login</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Clipcut - Login</title>
 <style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#060a16;color:#e8eefc;font-family:"Segoe UI",system-ui,sans-serif}
 form{width:min(92vw,380px);background:#0d1426;border:1px solid #1f2b4a;border-radius:22px;padding:28px}
 h1{margin:0 0 6px;font-size:1.5rem}p{margin:0 0 18px;color:#8b9bc2}
@@ -45,7 +45,7 @@ input{width:100%;box-sizing:border-box;padding:14px;border-radius:12px;border:2p
 input:focus{outline:none;border-color:#3b82f6}
 button{width:100%;margin-top:14px;padding:14px;border:0;border-radius:12px;background:linear-gradient(135deg,#1d4ed8,#3b82f6 55%,#38bdf8);color:#fff;font:inherit;font-weight:700;font-size:1rem;cursor:pointer}
 .e{color:#f87171;min-height:22px;margin-top:10px}</style></head><body>
-<form method="post"><h1>V-Downloader Pro</h1><p>Enter the password to continue.</p>
+<form method="post"><h1>Clipcut</h1><p>Enter the password to continue.</p>
 <input type="password" name="password" placeholder="Password" autofocus autocomplete="current-password">
 <button type="submit">Log in</button><div class="e">__ERR__</div></form></body></html>"""
 
@@ -53,7 +53,7 @@ button{width:100%;margin-top:14px;padding:14px;border:0;border-radius:12px;backg
 @app.before_request
 def require_login():
     p = request.path
-    if (not PASSWORD or p in ("/login", "/manifest.json", "/icon.svg")
+    if (not PASSWORD or p in ("/login", "/icon.svg") or p.lstrip("/") in PWA_FILES
             or (p.startswith("/google") and p.endswith(".html")) or session.get("ok")):
         return None
     if p.startswith("/api/"):
@@ -88,11 +88,27 @@ def logout():
 
 
 # ---------- installable web app (PWA) + Google Search Console file ----------
-@app.get("/manifest.json")
-def manifest():
-    return jsonify(name="V-Downloader Pro", short_name="V-Downloader", start_url="/", scope="/",
-                   display="standalone", background_color="#060a16", theme_color="#060a16",
-                   icons=[{"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}])
+PWA_FILES = {  # installable-app files, served from the folder next to app.py
+    "manifest.json": "application/manifest+json",
+    "sw.js": "application/javascript",
+    "icon-192.png": "image/png",
+    "icon-512.png": "image/png",
+    "apple-touch-icon.png": "image/png",
+}
+
+
+def _pwa_view(name):
+    def view():
+        base = os.path.dirname(os.path.abspath(__file__))
+        r = send_from_directory(base, name, mimetype=PWA_FILES[name])
+        r.headers["Cache-Control"] = "no-cache"  # so a new manifest/icon/sw is picked up quickly
+        return r
+    view.__name__ = "pwa_" + re.sub(r"\W", "_", name)
+    return view
+
+
+for _n in PWA_FILES:
+    app.add_url_rule("/" + _n, view_func=_pwa_view(_n))
 
 
 @app.get("/icon.svg")
