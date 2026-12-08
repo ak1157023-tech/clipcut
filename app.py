@@ -1154,10 +1154,13 @@ def ai_image_generate():
         if not headline or len(headline) > 80 or len(subtext) > 140:
             return jsonify(error="Main headline is required (maximum 80 characters); supporting text maximum is 140 characters."), 400
         generation_prompt = (
-            "Create a polished professional advertising poster BACKGROUND ONLY. ABSOLUTELY NO TEXT, NO LETTERS, NO NUMBERS, "
-            "NO WORDS, NO TYPOGRAPHY, NO LOGOS, NO WATERMARKS. Keep a clear uncluttered space in the lower third for text that "
-            "will be added later by the app. Strong visual hierarchy through imagery only, premium commercial graphic design, "
-            "balanced composition and elegant lighting. Use uploaded reference image as featured subject if supplied. DESIGN STYLE: " + prompt
+            "Create a visually rich, finished-looking professional advertising poster ARTWORK BACKGROUND ONLY, not a plain product photo. "
+            "ABSOLUTELY NO TEXT, NO LETTERS, NO NUMBERS, NO WORDS, NO TYPOGRAPHY, NO LOGOS, NO WATERMARKS. "
+            "Build a real premium graphic-design composition: dramatic but tasteful color palette, layered shapes, elegant geometric accents, "
+            "subtle gradients, editorial framing, decorative lines, depth, balanced negative space and polished commercial art direction. "
+            "The product or uploaded reference must be the hero subject, beautifully lit and integrated into the layout. "
+            "Reserve a clean but visually designed lower panel for exact headline text that the app will add later; do not make the whole image blank or white. "
+            "Avoid a basic centered cutout on a flat white background. DESIGN STYLE: " + prompt
         )
     elif image_data and preserve_reference:
         generation_prompt = (
