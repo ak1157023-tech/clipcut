@@ -1,9 +1,12 @@
 """Clipcut - backend. Run: python app.py  (or gunicorn app:app)"""
 import asyncio, base64, hashlib, hmac, ipaddress, os, re, shutil, socket, struct, subprocess, tempfile, threading, time, uuid, zipfile
+from concurrent.futures import ThreadPoolExecutor
+from io import BytesIO
 from datetime import timedelta
 from urllib.parse import urljoin, urlparse, unquote, quote
 
 import requests
+from PIL import Image, UnidentifiedImageError
 from flask import Flask, Response, jsonify, redirect, request, send_file, send_from_directory, session, stream_with_context
 from werkzeug.middleware.proxy_fix import ProxyFix
 
@@ -1053,6 +1056,132 @@ def create_tts():
         app.logger.exception("Could not connect to Sonex Labs")
         return jsonify(error="Could not connect to Sonex Labs. Please try again."), 502
 
+
+
+# ---------- AI Studio Image Generate (Cloudflare Workers AI Free Tier) ----------
+CF_IMAGE_MODEL = "@cf/black-forest-labs/flux-2-klein-4b"
+CF_IMAGE_RATIOS = {
+    "1:1": (1024, 1024),
+    "16:9": (1344, 768),
+    "9:16": (768, 1344),
+    "4:5": (896, 1120),
+}
+
+
+def cloudflare_image_error(response):
+    try:
+        payload = response.json()
+        errors = payload.get("errors") or []
+        if errors:
+            first = errors[0]
+            if isinstance(first, dict):
+                return str(first.get("message") or first.get("code") or "Cloudflare AI request failed.")[:220]
+        return str(payload.get("message") or "Cloudflare AI could not generate this image.")[:220]
+    except (ValueError, AttributeError):
+        return "Cloudflare AI could not generate this image."
+
+
+def cloudflare_generate_one(account_id, token, prompt, dimensions, image_data):
+    width, height = dimensions
+    parts = {
+        "prompt": (None, prompt),
+        "width": (None, str(width)),
+        "height": (None, str(height)),
+    }
+    if image_data:
+        parts["input_image_0"] = ("clipcut-reference.png", image_data, "image/png")
+    url = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{CF_IMAGE_MODEL}"
+    response = requests.post(
+        url, headers={"Authorization": f"Bearer {token}"},
+        files=parts, timeout=(20, 180)
+    )
+    if response.status_code >= 400:
+        message = cloudflare_image_error(response)
+        if response.status_code in (401, 403):
+            raise ValueError("Cloudflare API token ঠিক নেই অথবা Workers AI permission নেই।")
+        if response.status_code == 429:
+            raise ValueError("Cloudflare-এর Free daily quota বা rate limit শেষ হয়েছে। পরে আবার চেষ্টা করো।")
+        raise ValueError(message)
+    try:
+        payload = response.json()
+        encoded = (payload.get("result") or {}).get("image")
+    except (ValueError, AttributeError):
+        encoded = None
+    if not encoded or not isinstance(encoded, str):
+        raise ValueError("Cloudflare AI কোনো image result ফেরত দেয়নি।")
+    try:
+        raw = base64.b64decode(encoded, validate=True)
+    except (ValueError, TypeError):
+        raise ValueError("Cloudflare AI-এর image result সঠিক নয়।")
+    if not raw or len(raw) > 15 * 1024 * 1024:
+        raise ValueError("Generated image size is invalid.")
+    return base64.b64encode(raw).decode("ascii")
+
+
+@app.post("/api/image/generate")
+def ai_image_generate():
+    account_id = os.environ.get("CF_ACCOUNT_ID", "").strip()
+    token = os.environ.get("CF_API_TOKEN", "").strip()
+    if not account_id or not token:
+        return jsonify(error="Image Generate চালু করতে Render Environment Variables-এ CF_ACCOUNT_ID এবং CF_API_TOKEN যোগ করতে হবে।"), 503
+
+    prompt = (request.form.get("prompt") or "").strip()
+    if not prompt:
+        return jsonify(error="বাংলা বা English-এ একটি prompt লিখো।"), 400
+    if len(prompt) > 1500:
+        return jsonify(error="Prompt সর্বোচ্চ 1500 characters হতে পারবে।"), 400
+
+    ratio = (request.form.get("ratio") or "1:1").strip()
+    dimensions = CF_IMAGE_RATIOS.get(ratio)
+    if not dimensions:
+        return jsonify(error="Choose a supported image ratio."), 400
+
+    upload = request.files.get("image")
+    image_data = None
+    if upload and upload.filename:
+        name = os.path.basename(upload.filename)
+        if os.path.splitext(name)[1].lower() not in (".jpg", ".jpeg", ".png", ".webp"):
+            return jsonify(error="শুধু JPG, PNG অথবা WEBP ছবি আপলোড করো।"), 400
+        raw = upload.stream.read(10 * 1024 * 1024 + 1)
+        if len(raw) > 10 * 1024 * 1024:
+            return jsonify(error="ছবির সাইজ ১০ MB-এর কম হতে হবে।"), 413
+        if not raw:
+            return jsonify(error="Uploaded image is empty."), 400
+        try:
+            with Image.open(BytesIO(raw)) as source:
+                source.verify()
+            with Image.open(BytesIO(raw)) as source:
+                source.thumbnail((512, 512))
+                if source.mode in ("RGBA", "LA") or "transparency" in source.info:
+                    rgba = source.convert("RGBA")
+                    background = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
+                    background.alpha_composite(rgba)
+                    prepared = background.convert("RGB")
+                else:
+                    prepared = source.convert("RGB")
+                output = BytesIO()
+                prepared.save(output, format="PNG", optimize=True)
+                image_data = output.getvalue()
+        except (UnidentifiedImageError, OSError, ValueError):
+            return jsonify(error="এই ফাইলটি পড়া যাচ্ছে না। অন্য একটি JPG, PNG বা WEBP ছবি দাও।"), 400
+
+    try:
+        # Two independent generations are required for every user request.
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futures = [
+                pool.submit(cloudflare_generate_one, account_id, token, prompt, dimensions, image_data)
+                for _ in range(2)
+            ]
+            images = [future.result() for future in futures]
+        return jsonify(images=["data:image/png;base64," + item for item in images],
+                       model=CF_IMAGE_MODEL, count=2)
+    except ValueError as e:
+        return jsonify(error=str(e)), 429 if "quota" in str(e).lower() or "rate limit" in str(e).lower() else 502
+    except requests.Timeout:
+        return jsonify(error="Image generation took too long. Please try again."), 504
+    except requests.RequestException:
+        app.logger.exception("Cloudflare Workers AI image generation request failed")
+        return jsonify(error="Cloudflare AI service could not be reached. Please try again."), 502
 
 
 # ---------- AI Background Remover (Poof) ----------
