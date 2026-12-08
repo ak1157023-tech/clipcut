@@ -1058,7 +1058,7 @@ def create_tts():
 
 # ---------- AI Studio Image Generate (Agnes AI free model) ----------
 AGNES_IMAGE_MODEL = "agnes-image-2.5-flash"
-AGNES_IMAGE_RATIOS = {"1:1", "16:9", "9:16", "4:5"}
+AGNES_IMAGE_RATIOS = {"1:1", "16:9", "9:16", "3:4"}
 
 
 @app.post("/api/image/generate")
