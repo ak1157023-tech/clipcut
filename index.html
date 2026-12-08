@@ -887,6 +887,20 @@ main .sub,main .section-description,main .section-desc,main .title-description{d
 @media(max-width:760px){.bgremove-grid{grid-template-columns:1fr}}
 
 
+
+/* ===== AI Video Studio ===== */
+.ai-video-grid{align-items:start}
+.ai-video-preview{margin:10px 0;padding:8px;border:1px solid var(--line);border-radius:14px;text-align:center}
+.ai-video-preview img,.ai-video-preview video{max-width:100%;max-height:360px;object-fit:contain;border-radius:10px}
+.ai-video-result video{width:100%;max-height:520px;background:#050914;border-radius:14px}
+.ai-video-result .btn{display:block;text-align:center;text-decoration:none;margin-top:10px}
+.ai-scene-field{margin:10px 0}
+.ai-scene-field textarea{min-height:86px}
+.ai-video-note{margin:10px 0 14px;padding:11px 13px;border:1px solid rgba(54,226,180,.35);border-radius:12px;background:rgba(54,226,180,.08);color:var(--mut);font-size:.8rem;line-height:1.55}
+.ai-progress{height:9px;background:var(--line);border-radius:99px;overflow:hidden;margin:10px 0}
+.ai-progress i{display:block;width:0;height:100%;background:linear-gradient(90deg,#28c9a4,#69dfbf);transition:width .3s}
+@media(max-width:760px){.ai-video-grid{grid-template-columns:1fr}}
+
 /* ===== AI Studio Image Generate ===== */
 .ai-generate-grid{align-items:stretch}
 .ai-prompt{display:block;width:100%;min-height:132px;margin:8px 0 12px;resize:vertical;line-height:1.55}
@@ -989,11 +1003,13 @@ main .sub,main .section-description,main .section-desc,main .title-description{d
 
 <section id="ai-studio" hidden>
   <h1>AI <span>Studio</span></h1>
-  <p class="category-intro">Find the best moments and create AI shorts</p>
+  <p class="category-intro">Create AI shorts, animate photos and turn scripts into videos.</p>
   <div class="hub">
-        <a class="tool pk" href="#shorts"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg></span><b>Best Shorts AI</b><i class="go-ar">Open &rarr;</i></a>
-        <a class="tool" href="#image-generate"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21M16 3v6M13 6h6"/></svg></span><b>Image Generate</b><i class="go-ar">Open &rarr;</i></a>
-      </div>
+    <a class="tool pk" href="#shorts"><span class="ti">✦</span><b>Best Shorts AI</b><i class="go-ar">Open &rarr;</i></a>
+    <a class="tool" href="#image-generate"><span class="ti">▧</span><b>Image Generate</b><i class="go-ar">Open &rarr;</i></a>
+    <a class="tool" href="#image-to-video"><span class="ti">▶</span><b>AI Image to Video</b><i class="go-ar">Open &rarr;</i></a>
+    <a class="tool" href="#script-to-video"><span class="ti">▤</span><b>AI Script to Video</b><i class="go-ar">Open &rarr;</i></a>
+  </div>
 </section>
 
 
@@ -1028,6 +1044,81 @@ main .sub,main .section-description,main .section-desc,main .title-description{d
       <h2>Generated Images</h2>
       <p>তোমার তৈরি দুটি ছবি এখানে দেখা যাবে। পছন্দের ছবিটি Download করতে পারবে।</p>
       <div class="ai-results" id="aiResults"><div class="ai-empty">Your generated images will appear here.</div></div>
+    </div>
+  </div>
+</section>
+
+
+<section id="image-to-video" hidden>
+  <h1>AI <span>Image to Video</span></h1>
+  <p class="category-intro">Upload one image and turn it into a short AI video with natural motion.</p>
+  <div class="bgremove-grid ai-video-grid">
+    <div class="bgremove-card">
+      <h2>Animate an Image</h2>
+      <p>একটি ছবি আপলোড করো এবং ছবিতে কী ধরনের movement চাও তা লিখো।</p>
+      <label class="bgdrop" for="i2vFile"><span><b>Choose an image</b>JPG, PNG or WEBP · Max 10 MB</span></label>
+      <input id="i2vFile" type="file" accept="image/jpeg,image/png,image/webp">
+      <div class="ai-video-preview" id="i2vPreview" hidden></div>
+      <label class="tts-field" for="i2vPrompt">Motion prompt</label>
+      <textarea class="field ai-prompt" id="i2vPrompt" maxlength="1200" placeholder="Example: Slowly move the camera closer, natural hair and clothing movement, gentle wind. Preserve the original subject and outfit."></textarea>
+      <label class="tts-field" for="i2vRatio">Video ratio</label>
+      <select class="field" id="i2vRatio"><option value="16:9">Landscape (16:9)</option><option value="9:16">Portrait (9:16)</option><option value="1:1">Square (1:1)</option><option value="4:3">4:3</option><option value="3:4">3:4</option></select>
+      <label class="tts-field" for="i2vSeconds">Video duration</label>
+      <select class="field" id="i2vSeconds"><option value="5">5 seconds</option><option value="8">8 seconds</option><option value="10">10 seconds</option><option value="12">12 seconds</option></select>
+      <div class="ai-video-note">AI video generation uses Agnes AI. Generation time and free access depend on your Agnes account and current limits. Keep the original photo rights/permission.</div>
+      <button class="btn pri go" id="i2vGenerate" type="button">GENERATE VIDEO</button>
+      <button class="btn ghost" id="i2vCancel" type="button" hidden>Cancel</button>
+      <div class="bgstatus" id="i2vStatus" role="status" aria-live="polite"></div>
+      <div class="ai-progress" id="i2vProgress" hidden><i></i></div>
+    </div>
+    <div class="bgremove-card ai-video-result">
+      <h2>Generated Video</h2>
+      <p>Your video preview and download will appear here.</p>
+      <div id="i2vResult"><div class="ai-empty">Your generated video will appear here.</div></div>
+    </div>
+  </div>
+</section>
+
+<section id="script-to-video" hidden>
+  <h1>AI <span>Script to Video</span></h1>
+  <p class="category-intro">Write a topic. AI prepares a short script and four scenes, then creates a narrated video.</p>
+  <div class="bgremove-grid ai-video-grid">
+    <div class="bgremove-card">
+      <h2>1. Describe Your Video</h2>
+      <label class="tts-field" for="svTopic">Video topic</label>
+      <textarea class="field ai-prompt" id="svTopic" maxlength="400" placeholder="Example: The greatest comeback in football history"></textarea>
+      <label class="tts-field" for="svFacts">Verified facts (optional but recommended)</label>
+      <textarea class="field ai-prompt" id="svFacts" style="min-height:86px" maxlength="3000" placeholder="Add match date, score, player names, key events or source notes. AI will not invent missing facts."></textarea>
+      <label class="tts-field" for="svLanguage">Narration language</label>
+      <select class="field" id="svLanguage"><option value="bn">Bangla</option><option value="en">English</option></select>
+      <label class="tts-field" for="svStyle">Video style</label>
+      <select class="field" id="svStyle"><option>Cinematic documentary</option><option>Football documentary</option><option>Motivational story</option><option>Educational explainer</option><option>Product showcase</option></select>
+      <button class="btn pri go" id="svPlan" type="button">GENERATE SCRIPT & SCENES</button>
+      <div class="bgstatus" id="svPlanStatus" role="status" aria-live="polite"></div>
+    </div>
+    <div class="bgremove-card">
+      <h2>2. Review Your Script</h2>
+      <label class="tts-field" for="svTitle">Video title</label>
+      <input class="field" id="svTitle" maxlength="120" placeholder="AI video title">
+      <label class="tts-field" for="svNarration">Voiceover script</label>
+      <textarea class="field ai-prompt" id="svNarration" maxlength="1200" placeholder="AI narration will appear here."></textarea>
+      <div class="ai-scene-field"><label class="tts-field" for="svScene1">Scene 1 prompt</label><textarea class="field" id="svScene1" maxlength="900"></textarea></div>
+      <div class="ai-scene-field"><label class="tts-field" for="svScene2">Scene 2 prompt</label><textarea class="field" id="svScene2" maxlength="900"></textarea></div>
+      <div class="ai-scene-field"><label class="tts-field" for="svScene3">Scene 3 prompt</label><textarea class="field" id="svScene3" maxlength="900"></textarea></div>
+      <div class="ai-scene-field"><label class="tts-field" for="svScene4">Scene 4 prompt</label><textarea class="field" id="svScene4" maxlength="900"></textarea></div>
+      <label class="tts-field" for="svVoice">Voice</label>
+      <select class="field" id="svVoice"><option value="itno7tbter">Voice 1</option><option value="968giueiul">Voice 2</option><option value="4w1m9lj090">Voice 3</option></select>
+      <label class="tts-field" for="svRatio">Video ratio</label>
+      <select class="field" id="svRatio"><option value="16:9">Landscape (16:9)</option><option value="9:16">Portrait (9:16)</option><option value="1:1">Square (1:1)</option></select>
+      <div class="ai-video-note">একটি ভিডিওতে ৪টি AI scene (প্রায় ২০ সেকেন্ড) ও voiceover যুক্ত হবে। Scene generation একাধিক মিনিট নিতে পারে। Voiceover-এর জন্য তোমার বর্তমান Sonex Labs connection ব্যবহার হবে।</div>
+      <button class="btn pri go" id="svCreate" type="button" disabled>CREATE FINAL VIDEO</button>
+      <button class="btn ghost" id="svCancel" type="button" hidden>Cancel</button>
+      <div class="bgstatus" id="svStatus" role="status" aria-live="polite"></div>
+      <div class="ai-progress" id="svProgress" hidden><i></i></div>
+    </div>
+    <div class="bgremove-card ai-video-result" style="grid-column:1/-1">
+      <h2>3. Final Video</h2>
+      <div id="svResult"><div class="ai-empty">Your completed video will appear here.</div></div>
     </div>
   </div>
 </section>
@@ -1355,12 +1446,12 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function api(p,o){const r=await fetch(p,o);if(!r.ok){let m="Request failed.";try{m=(await r.json()).error||m}catch{}throw new Error(m)}return r}
 
 /* navigation */
-const SLIDES=["home","video-studio","text-studio","ai-studio","image-generate","media-editing-tools","downloader","export","clip","text","tts","shorts","wmremover","bgphoto","bgvideo","history"],SLIDE_NAMES={home:"Home","video-studio":"Video Studio","text-studio":"Text Creation Studio","ai-studio":"AI Studio","image-generate":"Image Generate","media-editing-tools":"Media Editing Tools",downloader:"URL Downloader",export:"Export",clip:"Clip",text:"Text",tts:"Text to Voice",shorts:"Best Shorts",wmremover:"Watermark Remover",bgphoto:"Photo Background Remover",bgvideo:"Video Background Remover",history:"Download History"};
+const SLIDES=["home","video-studio","text-studio","ai-studio","image-generate","image-to-video","script-to-video","media-editing-tools","downloader","export","clip","text","tts","shorts","wmremover","bgphoto","bgvideo","history"],SLIDE_NAMES={home:"Home","video-studio":"Video Studio","text-studio":"Text Creation Studio","ai-studio":"AI Studio","image-generate":"Image Generate","image-to-video":"AI Image to Video","script-to-video":"AI Script to Video","media-editing-tools":"Media Editing Tools",downloader:"URL Downloader",export:"Export",clip:"Clip",text:"Text",tts:"Text to Voice",shorts:"Best Shorts",wmremover:"Watermark Remover",bgphoto:"Photo Background Remover",bgvideo:"Video Background Remover",history:"Download History"};
 let slideNow=-1;
 function route(){const v=SLIDES.includes(location.hash.slice(1))?location.hash.slice(1):"home",i=SLIDES.indexOf(v),dir=slideNow<0||i===slideNow?"":(i>slideNow?"slide-r":"slide-l");
  SLIDES.forEach(x=>$("#"+x).hidden=x!==v);
  document.querySelectorAll("#sideNav button[data-v]").forEach(b=>b.classList.toggle("on",b.dataset.v===v));
- const groupMap={"video-studio":"video","text-studio":"text","ai-studio":"shorts","image-generate":"shorts","media-editing-tools":"media",downloader:"video",export:"video",clip:"video",text:"text",tts:"text",shorts:"shorts",wmremover:"media",bgphoto:"media",bgvideo:"media"};
+ const groupMap={"video-studio":"video","text-studio":"text","ai-studio":"shorts","image-generate":"shorts","image-to-video":"shorts","script-to-video":"shorts","media-editing-tools":"media",downloader:"video",export:"video",clip:"video",text:"text",tts:"text",shorts:"shorts",wmremover:"media",bgphoto:"media",bgvideo:"media"};
  const activeGroup=groupMap[v]||"";
  document.querySelectorAll("#sideNav [data-group]").forEach(g=>{const active=g.dataset.group===activeGroup;g.querySelector(".nav-folder").classList.toggle("on",active);if(active){g.querySelector(".nav-children").hidden=false;g.querySelector(".nav-folder").setAttribute("aria-expanded","true")}});
  document.querySelectorAll("#sideNav .nav-children button").forEach(b=>b.classList.toggle("on",b.dataset.v===v));
@@ -2297,6 +2388,63 @@ $("#aiGenerate").addEventListener("click",async()=>{
   }catch(e){aiStatus(e.message||"ছবি তৈরি করা যায়নি। আবার চেষ্টা করো।",true)}
   finally{btn.disabled=false;btn.textContent="GENERATE 2 IMAGES"}
 });
+
+
+/* ===== AI Video Studio: Image to Video + Script to Video ===== */
+let i2vPreviewUrl="", i2vJobId="", svJobId="", svPlanReady=false;
+function setVideoStatus(id,message,isError=false){const el=$("#"+id);el.textContent=message||"";el.style.color=isError?"#FF7B95":""}
+function setVideoProgress(id,pct){const box=$("#"+id);box.hidden=false;box.querySelector("i").style.width=Math.max(0,Math.min(100,Number(pct)||0))+"%"}
+async function pollVideoJob(id,kind){
+ const statusId=kind==="image"?"i2vStatus":"svStatus",progressId=kind==="image"?"i2vProgress":"svProgress",resultId=kind==="image"?"i2vResult":"svResult",cancelId=kind==="image"?"i2vCancel":"svCancel";
+ const started=Date.now();
+ while(Date.now()-started<35*60*1000){
+  await sleep(9000);
+  const res=await api("/api/video/jobs/"+encodeURIComponent(id));const data=await res.json();
+  setVideoProgress(progressId,data.pct||0);
+  if(data.error)setVideoStatus(statusId,data.error,data.status==="error");
+  if(data.status==="ready"){
+   const wrap=document.createElement("div"),video=document.createElement("video");video.controls=true;video.playsInline=true;video.preload="metadata";video.src=data.download+"?v="+Date.now();
+   const dl=document.createElement("a");dl.className="btn pri";dl.href=data.download;dl.download=kind==="image"?"clipcut-image-to-video.mp4":"clipcut-script-to-video.mp4";dl.textContent="DOWNLOAD VIDEO";
+   wrap.append(video,dl);$("#"+resultId).replaceChildren(wrap);setVideoProgress(progressId,100);setVideoStatus(statusId,"ভিডিও তৈরি হয়েছে! এখন Preview বা Download করতে পারো।");$("#"+cancelId).hidden=true;return true;
+  }
+  if(data.status==="error"||data.status==="cancelled"){setVideoStatus(statusId,data.error||"Generation failed.",true);$("#"+cancelId).hidden=true;return false}
+  if(data.status==="queued")setVideoStatus(statusId,"Queue-তে আছে…");
+  else if(!data.error)setVideoStatus(statusId,"AI video তৈরি হচ্ছে… "+Math.round(data.pct||0)+"%");
+ }
+ setVideoStatus(statusId,"এখনও তৈরি হচ্ছে। পরে আবার status check করো।",true);return false;
+}
+$("#i2vFile").addEventListener("change",()=>{
+ const f=$("#i2vFile").files[0],box=$("#i2vPreview");if(i2vPreviewUrl)URL.revokeObjectURL(i2vPreviewUrl);i2vPreviewUrl="";box.replaceChildren();box.hidden=!f;if(!f)return;
+ if(f.size>10*1024*1024){$("#i2vFile").value="";box.hidden=true;return setVideoStatus("i2vStatus","ছবির সাইজ ১০ MB-এর কম হতে হবে।",true)}
+ i2vPreviewUrl=URL.createObjectURL(f);const im=document.createElement("img");im.src=i2vPreviewUrl;im.alt="Selected image";box.append(im);setVideoStatus("i2vStatus","ছবি আপলোডের জন্য প্রস্তুত।");
+});
+$("#i2vGenerate").addEventListener("click",async()=>{
+ const f=$("#i2vFile").files[0],btn=$("#i2vGenerate");if(!f)return setVideoStatus("i2vStatus","আগে একটি ছবি আপলোড করো।",true);
+ const fd=new FormData();fd.append("image",f);fd.append("prompt",$("#i2vPrompt").value.trim());fd.append("ratio",$("#i2vRatio").value);fd.append("seconds",$("#i2vSeconds").value);
+ btn.disabled=true;$("#i2vResult").innerHTML='<div class="ai-empty">AI video is being prepared…</div>';setVideoProgress("i2vProgress",2);setVideoStatus("i2vStatus","AI video job শুরু হচ্ছে…");
+ try{const res=await fetch("/api/video/image",{method:"POST",body:fd});let data={};try{data=await res.json()}catch{}if(!res.ok)throw new Error(data.error||"Could not start video generation.");i2vJobId=data.id;$("#i2vCancel").hidden=false;await pollVideoJob(i2vJobId,"image")}
+ catch(e){setVideoStatus("i2vStatus",e.message||"Video তৈরি করা যায়নি।",true);btn.disabled=false}
+});
+$("#i2vCancel").addEventListener("click",async()=>{if(i2vJobId)await fetch("/api/video/jobs/"+encodeURIComponent(i2vJobId),{method:"DELETE"}).catch(()=>{});setVideoStatus("i2vStatus","Cancel request sent.");$("#i2vCancel").hidden=true;$("#i2vGenerate").disabled=false});
+$("#svPlan").addEventListener("click",async()=>{
+ const topic=$("#svTopic").value.trim(),btn=$("#svPlan");if(!topic)return setVideoStatus("svPlanStatus","আগে ভিডিওর বিষয় লিখো।",true);
+ btn.disabled=true;btn.textContent="CREATING SCRIPT…";setVideoStatus("svPlanStatus","AI Script ও চারটি Scene তৈরি করছে…");
+ try{const res=await api("/api/script-video/plan",{method:"POST",headers:J,body:JSON.stringify({topic,facts:$("#svFacts").value,language:$("#svLanguage").value,style:$("#svStyle").value})});const data=await res.json();
+  $("#svTitle").value=data.title||"";$("#svNarration").value=data.narration||"";(data.scenes||[]).forEach((v,i)=>$("#svScene"+(i+1)).value=v);
+  svPlanReady=true;$("#svCreate").disabled=false;setVideoStatus("svPlanStatus","Script ও চারটি Scene তৈরি হয়েছে। চাইলে edit করে Final Video তৈরি করো।");
+ }catch(e){svPlanReady=false;$("#svCreate").disabled=true;setVideoStatus("svPlanStatus",e.message||"Script তৈরি করা যায়নি।",true)}
+ finally{btn.disabled=false;btn.textContent="GENERATE SCRIPT & SCENES"}
+});
+$("#svCreate").addEventListener("click",async()=>{
+ const btn=$("#svCreate"),scenes=[1,2,3,4].map(i=>$("#svScene"+i).value.trim());if(!svPlanReady)return setVideoStatus("svStatus","আগে Generate Script & Scenes চাপো।",true);
+ if(scenes.some(x=>!x))return setVideoStatus("svStatus","চারটি Scene prompt পূরণ করো।",true);
+ const body={title:$("#svTitle").value,narration:$("#svNarration").value,scenes,voice:$("#svVoice").value,ratio:$("#svRatio").value};
+ btn.disabled=true;$("#svResult").innerHTML='<div class="ai-empty">Your four scenes are being generated and assembled…</div>';setVideoProgress("svProgress",2);setVideoStatus("svStatus","Voiceover তৈরি হচ্ছে, এরপর চারটি AI scene তৈরি হবে…");
+ try{const res=await api("/api/script-video/start",{method:"POST",headers:J,body:JSON.stringify(body)});const data=await res.json();svJobId=data.id;$("#svCancel").hidden=false;await pollVideoJob(svJobId,"script")}
+ catch(e){setVideoStatus("svStatus",e.message||"Video generation could not start.",true)}
+ finally{btn.disabled=false}
+});
+$("#svCancel").addEventListener("click",async()=>{if(svJobId)await fetch("/api/video/jobs/"+encodeURIComponent(svJobId),{method:"DELETE"}).catch(()=>{});setVideoStatus("svStatus","Cancel request sent.");$("#svCancel").hidden=true;$("#svCreate").disabled=false});
 
 route();
 </script>
