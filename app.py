@@ -1418,55 +1418,107 @@ def ai_image_to_video():
 
 
 def agnes_make_script(topic, facts, language, style):
-    prompt = (
-        "Create a concise, production-ready 4-scene short-video plan. Return ONLY valid JSON with keys "
-        "title, narration, scenes (array of exactly 4 strings). Narration must be 35-48 words maximum, "
-        "suitable for about 20 seconds of voiceover. Each scene string must be a standalone cinematic "
-        "video-generation prompt, visually specific, with camera movement, lighting and action. Keep "
-        "the same subject and visual style across all four scenes. Do not add on-screen text, logos, "
-        "or subtitles. Language for narration: " + language + ". Style: " + style + ". "
-        "FACTUAL ACCURACY: use only facts in the user-provided facts field. Do not invent scores, dates, "
-        "players, statistics, quotes, events or claims. If facts are missing, keep the narration general "
-        "and avoid pretending to know current events. Topic: " + topic +
-        ". User-provided facts: " + (facts or "None supplied") + "."
+    base_prompt = (
+        "Create a concise production-ready plan for a short documentary video. "
+        "Return exactly one valid JSON object and nothing else: no markdown, no code fences, no commentary. "
+        'Required schema: {"title":"short title","narration":"voiceover text","scenes":["scene 1 prompt","scene 2 prompt","scene 3 prompt","scene 4 prompt"]}. '
+        "The scenes array MUST contain exactly 4 non-empty strings. "
+        "Narration must be 35-48 words, suitable for about 20 seconds of voiceover. "
+        "Each scene must be a standalone cinematic video-generation prompt, visually specific, with camera movement, lighting and action. "
+        "Keep the same subject and visual style across all four scenes. Do not add on-screen text, logos, or subtitles. "
+        "Narration language: " + language + ". Style: " + style + ". "
+        "FACTUAL ACCURACY: use only facts in the user-provided facts field. Do not invent scores, dates, players, statistics, quotes, events or claims. "
+        "If facts are missing, keep narration general and avoid pretending to know current events. "
+        "Topic: " + topic + ". User-provided facts: " + (facts or "None supplied") + "."
     )
-    response = requests.post(
-        f"{agnes_base()}/chat/completions", headers=agnes_headers(),
-        json={"model": AGNES_CHAT_MODEL,
-              "messages": [
-                  {"role": "system", "content": "You are a careful short-form documentary writer and storyboard artist. Output valid JSON only."},
-                  {"role": "user", "content": prompt}],
-              "temperature": 0.45, "max_tokens": 1800},
-        timeout=(20, 120),
+
+    last_problem = "The model did not return valid JSON."
+    for attempt in range(2):
+        prompt = base_prompt
+        if attempt:
+            prompt += (
+                "\n\nRETRY: Your previous response did not match the required schema. "
+                "Return a compact valid JSON object only. Ensure exactly four scene strings and a non-empty narration."
+            )
+        response = requests.post(
+            f"{agnes_base()}/chat/completions", headers=agnes_headers(),
+            json={"model": AGNES_CHAT_MODEL,
+                  "messages": [
+                      {"role": "system", "content": "You are a reliable documentary writer. Output one valid JSON object only. Never use markdown fences."},
+                      {"role": "user", "content": prompt}],
+                  "temperature": 0.2, "max_tokens": 2400},
+            timeout=(20, 120),
+        )
+        if response.status_code >= 400:
+            msg = agnes_error(response)
+            if response.status_code in (401, 403):
+                raise ValueError("Agnes AI API key সঠিক নয় অথবা API access চালু নেই।")
+            if response.status_code == 429:
+                raise ValueError("Agnes AI text rate limit শেষ হয়েছে। একটু পরে চেষ্টা করো।")
+            raise ValueError(msg)
+
+        try:
+            payload = response.json()
+            content = payload["choices"][0]["message"]["content"]
+            if isinstance(content, list):
+                content = "".join(
+                    str(item.get("text") or item.get("content") or "")
+                    for item in content if isinstance(item, dict)
+                )
+            content = str(content or "").strip()
+            fence = chr(96) * 3
+            if content.startswith(fence):
+                content = re.sub("^" + fence + r"(?:json)?\s*|\s*" + fence + "$", "", content, flags=re.I).strip()
+
+            # Extract the first balanced JSON object, ignoring braces inside quoted strings.
+            first = content.find("{")
+            if first < 0:
+                raise ValueError("No JSON object was returned.")
+            depth, quoted, escaped, last = 0, False, False, -1
+            for pos in range(first, len(content)):
+                char = content[pos]
+                if quoted:
+                    if escaped:
+                        escaped = False
+                    elif char == "\\":
+                        escaped = True
+                    elif char == '"':
+                        quoted = False
+                else:
+                    if char == '"':
+                        quoted = True
+                    elif char == "{":
+                        depth += 1
+                    elif char == "}":
+                        depth -= 1
+                        if depth == 0:
+                            last = pos + 1
+                            break
+            if last < 0:
+                raise ValueError("The JSON object was incomplete.")
+            data = json.loads(content[first:last])
+            if not isinstance(data, dict):
+                raise ValueError("The JSON response was not an object.")
+
+            title = str(data.get("title") or topic).strip()[:120]
+            narration = re.sub(r"\s+", " ", str(data.get("narration") or "")).strip()
+            scenes = data.get("scenes")
+            if not narration or len(narration) > 1200:
+                raise ValueError("Narration was missing or too long.")
+            if not isinstance(scenes, list) or len(scenes) != 4:
+                raise ValueError("The response did not contain exactly four scenes.")
+            clean_scenes = [str(scene).strip()[:900] for scene in scenes]
+            if any(not scene for scene in clean_scenes):
+                raise ValueError("One or more scene prompts were empty.")
+            return {"title": title or topic, "narration": narration, "scenes": clean_scenes}
+        except (ValueError, KeyError, TypeError, IndexError) as exc:
+            last_problem = str(exc)[:180]
+            app.logger.warning("Agnes script plan attempt %s failed validation: %s", attempt + 1, last_problem)
+
+    raise ValueError(
+        "AI Script ঠিক ফরম্যাটে তৈরি করতে পারেনি। আবার চেষ্টা করো। "
+        "সমস্যা: " + last_problem
     )
-    if response.status_code >= 400:
-        msg = agnes_error(response)
-        if response.status_code in (401, 403):
-            raise ValueError("Agnes AI API key সঠিক নয় অথবা API access চালু নেই।")
-        if response.status_code == 429:
-            raise ValueError("Agnes AI text rate limit শেষ হয়েছে। একটু পরে চেষ্টা করো।")
-        raise ValueError(msg)
-    try:
-        content = response.json()["choices"][0]["message"]["content"]
-        if isinstance(content, list):
-            content = "".join(str(x.get("text") or "") for x in content if isinstance(x, dict))
-        content = str(content).strip()
-        fence = chr(96) * 3
-        content = content.removeprefix(fence + "json").removeprefix(fence)
-        content = content.removesuffix(fence).strip()
-        match = re.search(r"\{.*\}", content, re.S)
-        data = json.loads(match.group(0) if match else content)
-    except (ValueError, KeyError, TypeError, IndexError):
-        raise ValueError("AI একটি সঠিক Script তৈরি করতে পারেনি। আবার Generate Script চাপো।")
-    title = str(data.get("title") or topic)[:120]
-    narration = re.sub(r"\s+", " ", str(data.get("narration") or "")).strip()
-    scenes = data.get("scenes")
-    if not narration or len(narration) > 1200 or not isinstance(scenes, list) or len(scenes) != 4:
-        raise ValueError("AI Script-এর format সঠিক হয়নি। আবার Generate Script চাপো।")
-    clean_scenes = [str(x).strip()[:900] for x in scenes]
-    if any(not x for x in clean_scenes):
-        raise ValueError("AI চারটি Scene prompt সম্পূর্ণ তৈরি করতে পারেনি।")
-    return {"title": title, "narration": narration, "scenes": clean_scenes}
 
 
 @app.post("/api/script-video/plan")
