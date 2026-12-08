@@ -1149,10 +1149,15 @@ def ai_image_generate():
             + (prompt or "Front-facing standing pose, clean premium studio background.")
         )
     elif mode == "poster":
+        headline = (request.form.get("poster_headline") or "").strip()
+        subtext = (request.form.get("poster_subtext") or "").strip()
+        if not headline or len(headline) > 80 or len(subtext) > 140:
+            return jsonify(error="Main headline is required (maximum 80 characters); supporting text maximum is 140 characters."), 400
         generation_prompt = (
-            "Create a polished professional advertising poster or social media banner with strong visual hierarchy, premium typography, "
-            "balanced spacing and commercial graphic design quality. Use uploaded reference image as featured subject if supplied. "
-            "Render the requested short headline as accurately as possible and avoid extra random text. DESIGN BRIEF AND EXACT TEXT: " + prompt
+            "Create a polished professional advertising poster BACKGROUND ONLY. ABSOLUTELY NO TEXT, NO LETTERS, NO NUMBERS, "
+            "NO WORDS, NO TYPOGRAPHY, NO LOGOS, NO WATERMARKS. Keep a clear uncluttered space in the lower third for text that "
+            "will be added later by the app. Strong visual hierarchy through imagery only, premium commercial graphic design, "
+            "balanced composition and elegant lighting. Use uploaded reference image as featured subject if supplied. DESIGN STYLE: " + prompt
         )
     elif image_data and preserve_reference:
         generation_prompt = (
