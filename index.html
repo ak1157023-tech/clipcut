@@ -1036,7 +1036,7 @@ main .sub,main .section-description,main .section-desc,main .title-description{d
         <option value="9:16">Portrait (9:16)</option>
         <option value="4:5">Portrait (4:5)</option>
       </select>
-      <div class="ai-free-note">প্রতি বার ২টি ছবি তৈরি হবে। Cloudflare Free quota ব্যবহার হবে; quota শেষ হলে Generate বন্ধ থাকবে।</div>
+      <div class="ai-free-note">প্রতি বার ২টি ছবি তৈরি হবে। Agnes-এর ফ্রি AI মডেল ব্যবহার হবে; সার্ভিসের সীমা শেষ হলে পরে আবার চেষ্টা করতে হবে।</div>
       <button class="btn pri go" id="aiGenerate" type="button">GENERATE 2 IMAGES</button>
       <div class="bgstatus" id="aiStatus" role="status" aria-live="polite"></div>
     </div>
@@ -1107,10 +1107,10 @@ main .sub,main .section-description,main .section-desc,main .title-description{d
       <div class="ai-scene-field"><label class="tts-field" for="svScene3">Scene 3 prompt</label><textarea class="field" id="svScene3" maxlength="900"></textarea></div>
       <div class="ai-scene-field"><label class="tts-field" for="svScene4">Scene 4 prompt</label><textarea class="field" id="svScene4" maxlength="900"></textarea></div>
       <label class="tts-field" for="svVoice">Voice</label>
-      <select class="field" id="svVoice"><option value="itno7tbter">Voice 1</option><option value="968giueiul">Voice 2</option><option value="4w1m9lj090">Voice 3</option></select>
+      <select class="field" id="svVoice"><option value="itno7tbter">বাংলা পুরুষ (Pradeep)</option><option value="968giueiul">বাংলা নারী (Nabanita)</option><option value="4w1m9lj090">English male (Guy)</option></select>
       <label class="tts-field" for="svRatio">Video ratio</label>
       <select class="field" id="svRatio"><option value="16:9">Landscape (16:9)</option><option value="9:16">Portrait (9:16)</option><option value="1:1">Square (1:1)</option></select>
-      <div class="ai-video-note">একটি ভিডিওতে ৪টি AI scene (প্রায় ২০ সেকেন্ড) ও voiceover যুক্ত হবে। Scene generation একাধিক মিনিট নিতে পারে। Voiceover-এর জন্য তোমার বর্তমান Sonex Labs connection ব্যবহার হবে।</div>
+      <div class="ai-video-note">একটি ভিডিওতে ৪টি AI scene (প্রায় ২০ সেকেন্ড) ও ফ্রি voiceover যুক্ত হবে। Scene generation একাধিক মিনিট নিতে পারে। Voiceover-এর জন্য ফ্রি Microsoft Edge TTS ব্যবহার হবে।</div>
       <button class="btn pri go" id="svCreate" type="button" disabled>CREATE FINAL VIDEO</button>
       <button class="btn ghost" id="svCancel" type="button" hidden>Cancel</button>
       <div class="bgstatus" id="svStatus" role="status" aria-live="polite"></div>
@@ -1400,10 +1400,10 @@ main .sub,main .section-description,main .section-desc,main .title-description{d
     <div class="tts-grid">
       <label class="tts-field">Choose a voice
         <select id="ttsVoice">
-          <optgroup label="Sonex Labs — AI Voices">
-            <option value="itno7tbter" selected>Sonex Labs — Voice 1</option>
-            <option value="968giueiul">Sonex Labs — Voice 2</option>
-            <option value="4w1m9lj090">Sonex Labs — Voice 3</option>
+          <optgroup label="Free AI Voices">
+            <option value="itno7tbter" selected>বাংলা পুরুষ (Pradeep)</option>
+            <option value="968giueiul">বাংলা নারী (Nabanita)</option>
+            <option value="4w1m9lj090">English male (Guy)</option>
           </optgroup>
         </select>
       </label>
@@ -1426,7 +1426,7 @@ main .sub,main .section-description,main .section-desc,main .title-description{d
     <div class="tts-status" id="ttsStatus" role="status" aria-live="polite"></div>
     <audio class="tts-audio" id="ttsAudio" controls hidden></audio>
   </div>
-  <p class="hint" style="margin-top:14px">3 Sonex Labs voices • Adjustable speaking speed • MP3 download • Maximum 5,000 characters per generation</p>
+  <p class="hint" style="margin-top:14px">3 free AI voices • Adjustable speaking speed • MP3 download • Maximum 5,000 characters per generation</p>
 </section>
 
 <section id="history" hidden>
