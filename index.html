@@ -992,6 +992,7 @@ main .sub,main .section-description,main .section-desc,main .title-description{d
   <p class="category-intro">Find the best moments and create AI shorts</p>
   <div class="hub">
         <a class="tool pk" href="#shorts"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg></span><b>Best Shorts AI</b><i class="go-ar">Open &rarr;</i></a>
+        <a class="tool" href="#image-generate"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21M16 3v6M13 6h6"/></svg></span><b>Image Generate</b><i class="go-ar">Open &rarr;</i></a>
       </div>
 </section>
 
@@ -1350,12 +1351,12 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function api(p,o){const r=await fetch(p,o);if(!r.ok){let m="Request failed.";try{m=(await r.json()).error||m}catch{}throw new Error(m)}return r}
 
 /* navigation */
-const SLIDES=["home","video-studio","text-studio","ai-studio","media-editing-tools","downloader","export","clip","text","tts","shorts","wmremover","bgphoto","bgvideo","history"],SLIDE_NAMES={home:"Home","video-studio":"Video Studio","text-studio":"Text Creation Studio","ai-studio":"AI Studio","media-editing-tools":"Media Editing Tools",downloader:"URL Downloader",export:"Export",clip:"Clip",text:"Text",tts:"Text to Voice",shorts:"Best Shorts",wmremover:"Watermark Remover",bgphoto:"Photo Background Remover",bgvideo:"Video Background Remover",history:"Download History"};
+const SLIDES=["home","video-studio","text-studio","ai-studio","image-generate","media-editing-tools","downloader","export","clip","text","tts","shorts","wmremover","bgphoto","bgvideo","history"],SLIDE_NAMES={home:"Home","video-studio":"Video Studio","text-studio":"Text Creation Studio","ai-studio":"AI Studio","image-generate":"Image Generate","media-editing-tools":"Media Editing Tools",downloader:"URL Downloader",export:"Export",clip:"Clip",text:"Text",tts:"Text to Voice",shorts:"Best Shorts",wmremover:"Watermark Remover",bgphoto:"Photo Background Remover",bgvideo:"Video Background Remover",history:"Download History"};
 let slideNow=-1;
 function route(){const v=SLIDES.includes(location.hash.slice(1))?location.hash.slice(1):"home",i=SLIDES.indexOf(v),dir=slideNow<0||i===slideNow?"":(i>slideNow?"slide-r":"slide-l");
  SLIDES.forEach(x=>$("#"+x).hidden=x!==v);
  document.querySelectorAll("#sideNav button[data-v]").forEach(b=>b.classList.toggle("on",b.dataset.v===v));
- const groupMap={"video-studio":"video","text-studio":"text","ai-studio":"shorts","media-editing-tools":"media",downloader:"video",export:"video",clip:"video",text:"text",tts:"text",shorts:"shorts",wmremover:"media",bgphoto:"media",bgvideo:"media"};
+ const groupMap={"video-studio":"video","text-studio":"text","ai-studio":"shorts","image-generate":"shorts","media-editing-tools":"media",downloader:"video",export:"video",clip:"video",text:"text",tts:"text",shorts:"shorts",wmremover:"media",bgphoto:"media",bgvideo:"media"};
  const activeGroup=groupMap[v]||"";
  document.querySelectorAll("#sideNav [data-group]").forEach(g=>{const active=g.dataset.group===activeGroup;g.querySelector(".nav-folder").classList.toggle("on",active);if(active){g.querySelector(".nav-children").hidden=false;g.querySelector(".nav-folder").setAttribute("aria-expanded","true")}});
  document.querySelectorAll("#sideNav .nav-children button").forEach(b=>b.classList.toggle("on",b.dataset.v===v));
