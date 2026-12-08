@@ -1165,11 +1165,33 @@ def ai_image_generate():
         except (UnidentifiedImageError, OSError, ValueError):
             return jsonify(error="এই ফাইলটি পড়া যাচ্ছে না। অন্য একটি JPG, PNG বা WEBP ছবি দাও।"), 400
 
+    # When a reference photo is uploaded, default to strict product/outfit preservation.
+    # This steers the model to change only the requested scene/person while retaining the
+    # exact garment silhouette, neckline, placket/buttons, sleeves, fabric, colour and details.
+    generation_prompt = prompt
+    preserve_reference = request.form.get("preserve_reference", "true").strip().lower() not in ("0", "false", "off", "no")
+    if image_data and preserve_reference:
+        generation_prompt = (
+            "STRICT IMAGE-TO-IMAGE PRODUCT AND OUTFIT PRESERVATION. "
+            "The uploaded image is the single source of truth and must be faithfully preserved. "
+            "If it contains clothing, reproduce that exact garment without redesigning or replacing it: "
+            "keep the same garment type (a Panjabi/kurta must remain a Panjabi/kurta, never a shirt), "
+            "same overall silhouette, length, collar/neckline, front placket, buttons, sleeves, cuffs, "
+            "fabric texture, colour, patterns, embroidery, stitching and every visible design detail. "
+            "Do not simplify, invent, remove, recolour or reinterpret any garment feature. "
+            "If the request asks to put the garment on a male model, dress the model in this exact garment; "
+            "change only the model, pose and/or background requested. Keep the garment visually dominant "
+            "and faithful to the reference. Do not add another outfit over it. "
+            "If any instruction conflicts with preserving the uploaded garment, preservation wins. "
+            "Photorealistic professional fashion photography. "
+            f"USER'S REQUEST: {prompt}"
+        )
+
     try:
         # Two independent generations are required for every user request.
         with ThreadPoolExecutor(max_workers=2) as pool:
             futures = [
-                pool.submit(cloudflare_generate_one, account_id, token, prompt, dimensions, image_data)
+                pool.submit(cloudflare_generate_one, account_id, token, generation_prompt, dimensions, image_data)
                 for _ in range(2)
             ]
             images = [future.result() for future in futures]
