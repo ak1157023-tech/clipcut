@@ -1250,8 +1250,12 @@ def create_agnes_video(prompt, ratio, seconds, first_frame=None):
     payload = {
         "model": AGNES_VIDEO_MODEL, "prompt": prompt,
         "mode": "keyframe" if first_frame else "text",
-        "seconds": str(seconds), "size": "720P", "aspect_ratio": ratio, "n": 1,
+        "seconds": str(seconds), "size": "720P", "n": 1,
     }
+    # Agnes keyframe mode derives output aspect ratio from the uploaded image.
+    # The API rejects aspect_ratio in keyframe mode; send it only for text-to-video.
+    if not first_frame:
+        payload["aspect_ratio"] = ratio
     if first_frame:
         payload["first_frame"] = first_frame
     response = requests.post(f"{agnes_base()}/videos", headers=agnes_headers(),
