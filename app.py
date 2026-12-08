@@ -1246,21 +1246,63 @@ def agnes_error(response):
         return "Agnes AI request failed."
 
 
+def fal_api_key():
+    return os.environ.get("FAL_KEY", "").strip()
+
+
+def submit_fal_video(prompt, ratio, seconds, first_frame=None):
+    key = fal_api_key()
+    if not key:
+        raise ValueError("Alternative video provider is not configured. Add FAL_KEY in Render Environment Variables.")
+    model = "alibaba/wan-3.0/image-to-video" if first_frame else "alibaba/wan-3.0/text-to-video"
+    payload = {
+        "prompt": prompt,
+        "resolution": "720p",
+        "duration": max(5, min(15, int(seconds))),
+        "enable_safety_checker": True,
+    }
+    if first_frame:
+        payload["start_image_url"] = first_frame
+    else:
+        payload["aspect_ratio"] = ratio if ratio in ("16:9", "9:16", "1:1", "4:3") else "16:9"
+        payload["audio"] = False
+        payload["enable_prompt_expansion"] = False
+    response = requests.post(
+        f"https://queue.fal.run/{model}",
+        headers={"Authorization": f"Key {key}", "Content-Type": "application/json"},
+        json=payload, timeout=(20, 90),
+    )
+    if response.status_code >= 400:
+        try:
+            detail = response.json().get("detail") or response.json().get("error") or response.text
+        except ValueError:
+            detail = response.text
+        raise ValueError("Alternative video provider: " + str(detail)[:180])
+    data = response.json()
+    status_url, response_url = data.get("status_url"), data.get("response_url")
+    if not data.get("request_id") or not status_url or not response_url:
+        raise ValueError("Alternative video provider returned an invalid queue response.")
+    if not status_url.startswith("https://queue.fal.run/") or not response_url.startswith("https://queue.fal.run/"):
+        raise ValueError("Alternative video provider returned an unsafe queue URL.")
+    app.logger.info("Submitted video to fal fallback model %s (request %s)", model, data["request_id"])
+    return {"provider": "fal", "model": model, "status_url": status_url, "response_url": response_url}
+
+
 def create_agnes_video(prompt, ratio, seconds, first_frame=None, job=None):
+    if not agnes_api_key():
+        if fal_api_key():
+            return submit_fal_video(prompt, ratio, seconds, first_frame)
+        raise ValueError("AI Video চালু করতে Render-এ AGNES_API_KEY অথবা FAL_KEY সেট করতে হবে।")
     payload = {
         "model": AGNES_VIDEO_MODEL, "prompt": prompt,
         "mode": "keyframe" if first_frame else "text",
         "seconds": str(seconds), "size": "720P", "n": 1,
     }
-    # Agnes keyframe mode derives output aspect ratio from the uploaded image.
-    # The API rejects aspect_ratio in keyframe mode; send it only for text-to-video.
     if not first_frame:
         payload["aspect_ratio"] = ratio
     if first_frame:
         payload["first_frame"] = first_frame
 
-    # Agnes may temporarily reject submissions when its video queue is full.
-    # Retry only that condition; do not retry quota/auth errors or ambiguous timeouts.
     delays = (20, 40, 60, 90, 120)
     for attempt in range(len(delays) + 1):
         if job and job["cancel"].is_set():
@@ -1269,14 +1311,15 @@ def create_agnes_video(prompt, ratio, seconds, first_frame=None, job=None):
                                  json=payload, timeout=(20, 120))
         if response.status_code < 400:
             break
-
         msg = agnes_error(response)
-        queue_full = "queue" in msg.lower() and any(
-            word in msg.lower() for word in ("full", "busy", "capacity", "limit")
-        )
+        lower = msg.lower()
+        queue_full = "queue" in lower and any(word in lower for word in ("full", "busy", "capacity", "limit"))
+        if queue_full and fal_api_key():
+            app.logger.warning("Agnes queue full; immediately switching this job to fal video provider.")
+            return submit_fal_video(prompt, ratio, seconds, first_frame)
         if queue_full and attempt < len(delays):
             delay = delays[attempt]
-            app.logger.warning("Agnes video queue full; retrying submission in %s seconds (attempt %s/%s)",
+            app.logger.warning("Agnes video queue full; retrying in %s seconds (attempt %s/%s)",
                                delay, attempt + 1, len(delays))
             remaining = delay
             while remaining > 0:
@@ -1286,9 +1329,8 @@ def create_agnes_video(prompt, ratio, seconds, first_frame=None, job=None):
                 time.sleep(step)
                 remaining -= step
             continue
-
         if queue_full:
-            raise ValueError("Agnes AI-এর video queue এখনো পূর্ণ। Clipcut ৫ বার চেষ্টা করেছে। ৫–১০ মিনিট পরে আবার চেষ্টা করো।")
+            raise ValueError("Agnes AI-এর video queue এখনো পূর্ণ। FAL_KEY যোগ করলে Clipcut বিকল্প Provider-এ সঙ্গে সঙ্গে চেষ্টা করবে।")
         if response.status_code in (401, 403):
             raise ValueError("Agnes AI API key সঠিক নয় অথবা API access চালু নেই।")
         if response.status_code == 429:
@@ -1304,10 +1346,50 @@ def create_agnes_video(prompt, ratio, seconds, first_frame=None, job=None):
     video_id = data.get("video_id") or data.get("id")
     if not video_id:
         raise ValueError(str(data.get("error") or data.get("message") or "Agnes AI video ID দেয়নি.")[:220])
-    return str(video_id)
+    return {"provider": "agnes", "video_id": str(video_id)}
 
-
-def wait_agnes_video(video_id, job, start_pct, end_pct, timeout_seconds=1800):
+def wait_agnes_video(video_ref, job, start_pct, end_pct, timeout_seconds=1800):
+    if isinstance(video_ref, dict) and video_ref.get("provider") == "fal":
+        deadline = time.time() + timeout_seconds
+        key = fal_api_key()
+        while time.time() < deadline:
+            if job["cancel"].is_set():
+                raise Cancelled
+            time.sleep(5)
+            try:
+                status_response = requests.get(video_ref["status_url"],
+                    headers={"Authorization": f"Key {key}"}, timeout=(15, 45))
+                if status_response.status_code >= 400:
+                    raise ValueError("Alternative video provider status check failed.")
+                status = status_response.json()
+            except requests.RequestException:
+                job["error"] = "Alternative provider status check failed; retrying…"
+                continue
+            state = str(status.get("status") or "").upper()
+            if state == "IN_QUEUE":
+                position = status.get("queue_position")
+                job["error"] = f"Alternative provider queue position: {position}" if position is not None else "Alternative provider queue…"
+                job["pct"] = max(job["pct"], start_pct)
+                continue
+            if state == "IN_PROGRESS":
+                job["error"] = "Alternative provider is generating the video…"
+                job["pct"] = min(end_pct - 2, max(job["pct"], start_pct + 2))
+                continue
+            if state == "COMPLETED":
+                if status.get("error"):
+                    raise ValueError("Alternative video provider: " + str(status["error"])[:180])
+                result = requests.get(video_ref["response_url"],
+                    headers={"Authorization": f"Key {key}"}, timeout=(15, 90))
+                if result.status_code >= 400:
+                    raise ValueError("Alternative video provider could not return the completed video.")
+                data = result.json()
+                url = (data.get("video") or {}).get("url") or data.get("video_url") or data.get("url")
+                if not url:
+                    raise ValueError("Alternative provider completed the job but returned no video URL.")
+                job["pct"] = end_pct
+                return url
+        raise ValueError("Alternative video provider took too long. Please try again.")
+    video_id = video_ref.get("video_id") if isinstance(video_ref, dict) else str(video_ref)
     root = agnes_base().removesuffix("/v1")
     deadline = time.time() + timeout_seconds
     while time.time() < deadline:
@@ -1349,7 +1431,6 @@ def wait_agnes_video(video_id, job, start_pct, end_pct, timeout_seconds=1800):
         if state in ("failed", "error", "cancelled", "canceled"):
             raise ValueError(str(data.get("error") or data.get("message") or "AI video generation failed.")[:240])
     raise ValueError("Video তৈরি হতে বেশি সময় লাগছে। আবার চেষ্টা করো।")
-
 
 def download_generated_video(url, path):
     r, final = open_url(url)
