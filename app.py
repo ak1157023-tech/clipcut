@@ -1249,7 +1249,7 @@ def agnes_error(response):
 def create_agnes_video(prompt, ratio, seconds, first_frame=None):
     payload = {
         "model": AGNES_VIDEO_MODEL, "prompt": prompt,
-        "mode": "img2video" if first_frame else "text",
+        "mode": "keyframe" if first_frame else "text",
         "seconds": str(seconds), "size": "720P", "aspect_ratio": ratio, "n": 1,
     }
     if first_frame:
