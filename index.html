@@ -2423,7 +2423,8 @@ $("#i2vGenerate").addEventListener("click",async()=>{
  const fd=new FormData();fd.append("image",f);fd.append("prompt",$("#i2vPrompt").value.trim());fd.append("ratio",$("#i2vRatio").value);fd.append("seconds",$("#i2vSeconds").value);
  btn.disabled=true;$("#i2vResult").innerHTML='<div class="ai-empty">AI video is being prepared…</div>';setVideoProgress("i2vProgress",2);setVideoStatus("i2vStatus","AI video job শুরু হচ্ছে…");
  try{const res=await fetch("/api/video/image",{method:"POST",body:fd});let data={};try{data=await res.json()}catch{}if(!res.ok)throw new Error(data.error||"Could not start video generation.");i2vJobId=data.id;$("#i2vCancel").hidden=false;await pollVideoJob(i2vJobId,"image")}
- catch(e){setVideoStatus("i2vStatus",e.message||"Video তৈরি করা যায়নি।",true);btn.disabled=false}
+ catch(e){setVideoStatus("i2vStatus",e.message||"Video তৈরি করা যায়নি।",true)}
+ finally{btn.disabled=false}
 });
 $("#i2vCancel").addEventListener("click",async()=>{if(i2vJobId)await fetch("/api/video/jobs/"+encodeURIComponent(i2vJobId),{method:"DELETE"}).catch(()=>{});setVideoStatus("i2vStatus","Cancel request sent.");$("#i2vCancel").hidden=true;$("#i2vGenerate").disabled=false});
 $("#svPlan").addEventListener("click",async()=>{
