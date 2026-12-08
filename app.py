@@ -1206,6 +1206,420 @@ def ai_image_generate():
         return jsonify(error="Cloudflare AI service could not be reached. Please try again."), 502
 
 
+
+
+# ---------- AI Video Studio (Agnes AI) ----------
+import json
+
+AGNES_VIDEO_MODEL = "agnes-video-2.5-flash"
+AGNES_CHAT_MODEL = "agnes-2.5-flash"
+VIDEO_JOBS = {}
+VIDEO_JOBS_LOCK = threading.Lock()
+VIDEO_MAX_UPLOAD = 10 * 1024 * 1024
+VIDEO_MAX_OUTPUT = 300 * 1024 * 1024
+SCRIPT_VOICES = {"itno7tbter": "Voice 1", "968giueiul": "Voice 2", "4w1m9lj090": "Voice 3"}
+
+
+def agnes_api_key():
+    return os.environ.get("AGNES_API_KEY", "").strip()
+
+
+def agnes_base():
+    return os.environ.get("AGNES_BASE_URL", "https://apihub.agnes-ai.com/v1").strip().rstrip("/")
+
+
+def agnes_headers():
+    key = agnes_api_key()
+    if not key:
+        raise ValueError("AI Video চালু করতে Render Environment Variables-এ AGNES_API_KEY যোগ করতে হবে।")
+    return {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
+
+
+def agnes_error(response):
+    try:
+        payload = response.json()
+        err = payload.get("error") or payload.get("message") or payload.get("detail")
+        if isinstance(err, dict):
+            err = err.get("message") or err.get("code")
+        return str(err or "Agnes AI request failed.")[:220]
+    except (ValueError, AttributeError):
+        return "Agnes AI request failed."
+
+
+def create_agnes_video(prompt, ratio, seconds, first_frame=None):
+    payload = {
+        "model": AGNES_VIDEO_MODEL, "prompt": prompt,
+        "mode": "img2video" if first_frame else "text",
+        "seconds": str(seconds), "size": "720P", "aspect_ratio": ratio, "n": 1,
+    }
+    if first_frame:
+        payload["first_frame"] = first_frame
+    response = requests.post(f"{agnes_base()}/videos", headers=agnes_headers(),
+                             json=payload, timeout=(20, 120))
+    if response.status_code >= 400:
+        msg = agnes_error(response)
+        if response.status_code in (401, 403):
+            raise ValueError("Agnes AI API key সঠিক নয় অথবা API access চালু নেই।")
+        if response.status_code == 429:
+            raise ValueError("Agnes AI rate limit/quota শেষ হয়েছে। কিছুক্ষণ পরে আবার চেষ্টা করো।")
+        raise ValueError(msg)
+    try:
+        data = response.json()
+    except ValueError:
+        raise ValueError("Agnes AI একটি সঠিক video job response দেয়নি।")
+    video_id = data.get("video_id") or data.get("id")
+    if not video_id:
+        raise ValueError(str(data.get("error") or data.get("message") or "Agnes AI video ID দেয়নি.")[:220])
+    return str(video_id)
+
+
+def wait_agnes_video(video_id, job, start_pct, end_pct, timeout_seconds=1800):
+    root = agnes_base().removesuffix("/v1")
+    deadline = time.time() + timeout_seconds
+    while time.time() < deadline:
+        if job["cancel"].is_set():
+            raise Cancelled
+        time.sleep(10)
+        if job["cancel"].is_set():
+            raise Cancelled
+        try:
+            response = requests.get(
+                f"{root}/agnesapi",
+                params={"video_id": video_id, "model_name": AGNES_VIDEO_MODEL},
+                headers={"Authorization": f"Bearer {agnes_api_key()}"},
+                timeout=(15, 45),
+            )
+        except requests.RequestException:
+            job["error"] = "Video status check connection failed; retrying…"
+            continue
+        if response.status_code == 429:
+            time.sleep(15)
+            continue
+        if response.status_code >= 400:
+            raise ValueError("Agnes AI video status check failed: " + agnes_error(response))
+        try:
+            data = response.json()
+        except ValueError:
+            continue
+        state = str(data.get("status") or data.get("state") or "").lower()
+        try:
+            progress = float(data.get("progress") or 0)
+        except (TypeError, ValueError):
+            progress = 0
+        job["pct"] = round(start_pct + (end_pct - start_pct) * max(0, min(100, progress)) / 100, 1)
+        if state in ("completed", "complete", "succeeded", "success"):
+            url = data.get("url") or data.get("video_url")
+            if not url:
+                raise ValueError("Agnes AI video তৈরি করেছে, কিন্তু download URL দেয়নি।")
+            return url
+        if state in ("failed", "error", "cancelled", "canceled"):
+            raise ValueError(str(data.get("error") or data.get("message") or "AI video generation failed.")[:240])
+    raise ValueError("Video তৈরি হতে বেশি সময় লাগছে। আবার চেষ্টা করো।")
+
+
+def download_generated_video(url, path):
+    r, final = open_url(url)
+    ct = (r.headers.get("Content-Type") or "").lower()
+    total = int(r.headers.get("Content-Length") or 0)
+    if total > VIDEO_MAX_OUTPUT or (ct and not (ct.startswith("video/") or "octet-stream" in ct)):
+        r.close()
+        raise ValueError("Generated video file type or size is not supported.")
+    got = 0
+    try:
+        with open(path, "wb") as out:
+            for chunk in r.iter_content(1 << 16):
+                if not chunk:
+                    continue
+                got += len(chunk)
+                if got > VIDEO_MAX_OUTPUT:
+                    raise ValueError("Generated video is larger than the 300 MB limit.")
+                out.write(chunk)
+    finally:
+        r.close()
+    if not got:
+        raise ValueError("Agnes AI returned an empty video file.")
+    return path
+
+
+def new_video_job(kind):
+    with VIDEO_JOBS_LOCK:
+        active = sum(x["status"] in ("queued", "processing") for x in VIDEO_JOBS.values())
+        if active >= 1:
+            return None
+        folder = tempfile.mkdtemp(prefix="clipcut_ai_video_")
+        job = {"id": uuid.uuid4().hex, "kind": kind, "status": "queued", "pct": 0,
+               "error": None, "path": None, "dir": folder, "t": time.time(),
+               "cancel": threading.Event(), "title": "Clipcut AI Video"}
+        VIDEO_JOBS[job["id"]] = job
+        return job
+
+
+def video_job_worker(job, prompt, ratio, seconds, first_frame=None):
+    try:
+        job["status"], job["pct"] = "processing", 2
+        video_id = create_agnes_video(prompt, ratio, seconds, first_frame)
+        job["provider_id"], job["pct"] = video_id, 8
+        url = wait_agnes_video(video_id, job, 8, 92)
+        path = os.path.join(job["dir"], "clipcut-image-to-video.mp4")
+        download_generated_video(url, path)
+        job["path"], job["name"] = path, "clipcut-image-to-video.mp4"
+        job["pct"], job["status"] = 100, "ready"
+    except Exception as exc:
+        job["status"] = "cancelled" if job["cancel"].is_set() else "error"
+        job["error"] = "Generation cancelled." if job["cancel"].is_set() else str(exc)[:240]
+
+
+@app.post("/api/video/image")
+def ai_image_to_video():
+    if not agnes_api_key():
+        return jsonify(error="AI Video চালু করতে Render-এ AGNES_API_KEY সেট করতে হবে।"), 503
+    upload = request.files.get("image")
+    if not upload or not upload.filename:
+        return jsonify(error="একটি JPG, PNG অথবা WEBP ছবি আপলোড করো।"), 400
+    ext = os.path.splitext(os.path.basename(upload.filename))[1].lower()
+    if ext not in (".jpg", ".jpeg", ".png", ".webp"):
+        return jsonify(error="শুধু JPG, PNG অথবা WEBP ছবি দেওয়া যাবে।"), 400
+    raw = upload.stream.read(VIDEO_MAX_UPLOAD + 1)
+    if not raw or len(raw) > VIDEO_MAX_UPLOAD:
+        return jsonify(error="ছবির সাইজ ১০ MB-এর কম হতে হবে।"), 413
+    try:
+        with Image.open(BytesIO(raw)) as source:
+            source.verify()
+        with Image.open(BytesIO(raw)) as source:
+            source.thumbnail((1536, 1536))
+            prepared = source.convert("RGB")
+            buf = BytesIO()
+            prepared.save(buf, format="JPEG", quality=90, optimize=True)
+            first_frame = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+    except (UnidentifiedImageError, OSError, ValueError):
+        return jsonify(error="ছবিটি পড়া যাচ্ছে না। অন্য একটি ছবি দাও।"), 400
+    prompt = (request.form.get("prompt") or "Animate the uploaded image naturally with subtle realistic motion. Preserve the subject, clothing, colours and composition.").strip()
+    if len(prompt) > 1200:
+        return jsonify(error="Motion prompt সর্বোচ্চ 1200 characters হতে পারবে।"), 400
+    ratio = (request.form.get("ratio") or "16:9").strip()
+    if ratio not in ("16:9", "9:16", "1:1", "4:3", "3:4", "21:9"):
+        return jsonify(error="একটি supported video ratio বেছে নাও।"), 400
+    try:
+        seconds = int(request.form.get("seconds") or 5)
+    except (TypeError, ValueError):
+        seconds = 5
+    if seconds not in (5, 8, 10, 12):
+        return jsonify(error="ভিডিওর সময় 5, 8, 10 অথবা 12 সেকেন্ড হতে হবে।"), 400
+    job = new_video_job("image")
+    if not job:
+        return jsonify(error="একটি AI video এখন তৈরি হচ্ছে। সেটি শেষ হলে আবার চেষ্টা করো।"), 429
+    job["title"] = "Image to Video"
+    threading.Thread(target=video_job_worker, args=(job, prompt, ratio, seconds, first_frame), daemon=True).start()
+    return jsonify(id=job["id"], status="queued")
+
+
+def agnes_make_script(topic, facts, language, style):
+    prompt = (
+        "Create a concise, production-ready 4-scene short-video plan. Return ONLY valid JSON with keys "
+        "title, narration, scenes (array of exactly 4 strings). Narration must be 35-48 words maximum, "
+        "suitable for about 20 seconds of voiceover. Each scene string must be a standalone cinematic "
+        "video-generation prompt, visually specific, with camera movement, lighting and action. Keep "
+        "the same subject and visual style across all four scenes. Do not add on-screen text, logos, "
+        "or subtitles. Language for narration: " + language + ". Style: " + style + ". "
+        "FACTUAL ACCURACY: use only facts in the user-provided facts field. Do not invent scores, dates, "
+        "players, statistics, quotes, events or claims. If facts are missing, keep the narration general "
+        "and avoid pretending to know current events. Topic: " + topic +
+        ". User-provided facts: " + (facts or "None supplied") + "."
+    )
+    response = requests.post(
+        f"{agnes_base()}/chat/completions", headers=agnes_headers(),
+        json={"model": AGNES_CHAT_MODEL,
+              "messages": [
+                  {"role": "system", "content": "You are a careful short-form documentary writer and storyboard artist. Output valid JSON only."},
+                  {"role": "user", "content": prompt}],
+              "temperature": 0.45, "max_tokens": 1800},
+        timeout=(20, 120),
+    )
+    if response.status_code >= 400:
+        msg = agnes_error(response)
+        if response.status_code in (401, 403):
+            raise ValueError("Agnes AI API key সঠিক নয় অথবা API access চালু নেই।")
+        if response.status_code == 429:
+            raise ValueError("Agnes AI text rate limit শেষ হয়েছে। একটু পরে চেষ্টা করো।")
+        raise ValueError(msg)
+    try:
+        content = response.json()["choices"][0]["message"]["content"]
+        if isinstance(content, list):
+            content = "".join(str(x.get("text") or "") for x in content if isinstance(x, dict))
+        content = str(content).strip()
+        fence = chr(96) * 3
+        content = content.removeprefix(fence + "json").removeprefix(fence)
+        content = content.removesuffix(fence).strip()
+        match = re.search(r"\{.*\}", content, re.S)
+        data = json.loads(match.group(0) if match else content)
+    except (ValueError, KeyError, TypeError, IndexError):
+        raise ValueError("AI একটি সঠিক Script তৈরি করতে পারেনি। আবার Generate Script চাপো।")
+    title = str(data.get("title") or topic)[:120]
+    narration = re.sub(r"\s+", " ", str(data.get("narration") or "")).strip()
+    scenes = data.get("scenes")
+    if not narration or len(narration) > 1200 or not isinstance(scenes, list) or len(scenes) != 4:
+        raise ValueError("AI Script-এর format সঠিক হয়নি। আবার Generate Script চাপো।")
+    clean_scenes = [str(x).strip()[:900] for x in scenes]
+    if any(not x for x in clean_scenes):
+        raise ValueError("AI চারটি Scene prompt সম্পূর্ণ তৈরি করতে পারেনি।")
+    return {"title": title, "narration": narration, "scenes": clean_scenes}
+
+
+@app.post("/api/script-video/plan")
+def ai_script_video_plan():
+    if not agnes_api_key():
+        return jsonify(error="Script to Video চালু করতে Render-এ AGNES_API_KEY সেট করতে হবে।"), 503
+    body = request.get_json(silent=True) or {}
+    topic = re.sub(r"\s+", " ", str(body.get("topic") or "")).strip()
+    facts = re.sub(r"\s+", " ", str(body.get("facts") or "")).strip()[:3000]
+    language = "Bangla" if body.get("language") == "bn" else "English"
+    style = str(body.get("style") or "Cinematic documentary")[:80]
+    if not topic:
+        return jsonify(error="ভিডিওর বিষয় বা গল্প লিখো।"), 400
+    if len(topic) > 400:
+        return jsonify(error="বিষয় সর্বোচ্চ 400 characters হতে পারবে।"), 400
+    try:
+        return jsonify(agnes_make_script(topic, facts, language, style))
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 502
+    except requests.Timeout:
+        return jsonify(error="AI Script তৈরি হতে বেশি সময় লাগছে। আবার চেষ্টা করো।"), 504
+    except requests.RequestException:
+        return jsonify(error="Agnes AI-এর সঙ্গে সংযোগ করা যাচ্ছে না।"), 502
+
+
+def script_video_worker(job, title, narration, scenes, voice, ratio):
+    try:
+        job["status"], job["title"], job["pct"] = "processing", title, 2
+        sonex_key = os.environ.get("SONEX_API_KEY", "").strip()
+        if not sonex_key:
+            raise ValueError("Voiceover-এর জন্য Render-এ SONEX_API_KEY সেট করা নেই।")
+        speech = requests.post(
+            "https://api.sonexlabs.com/v1/speech",
+            headers={"Authorization": f"Bearer {sonex_key}", "Content-Type": "application/json"},
+            json={"text": narration, "voice_id": voice, "language": "auto",
+                  "speed": 1.0, "output_format": "mp3", "sample_rate": 24000},
+            timeout=(15, 180),
+        )
+        if speech.status_code == 402:
+            raise ValueError("Sonex Labs voice credits শেষ। Voiceover credits check করো।")
+        if speech.status_code == 401:
+            raise ValueError("Sonex Labs API key সঠিক নয়।")
+        if speech.status_code >= 400 or not speech.content:
+            raise ValueError("AI voiceover তৈরি করা যায়নি। Sonex Labs পরে আবার চেষ্টা করো।")
+        audio_path = os.path.join(job["dir"], "narration.mp3")
+        with open(audio_path, "wb") as audio_file:
+            audio_file.write(speech.content)
+
+        clips, last_submit = [], 0
+        for index, scene_prompt in enumerate(scenes):
+            if job["cancel"].is_set():
+                raise Cancelled
+            wait_for = 60 - (time.time() - last_submit) if last_submit else 0
+            while wait_for > 0:
+                if job["cancel"].is_set():
+                    raise Cancelled
+                time.sleep(min(2, wait_for))
+                wait_for = 60 - (time.time() - last_submit)
+            pct_start = 8 + index * 19
+            job["error"] = f"Scene {index + 1}/4 তৈরি হচ্ছে…"
+            video_id = create_agnes_video(scene_prompt, ratio, 5, None)
+            last_submit = time.time()
+            url = wait_agnes_video(video_id, job, pct_start, pct_start + 17, timeout_seconds=1800)
+            clip_path = os.path.join(job["dir"], f"scene-{index + 1}.mp4")
+            download_generated_video(url, clip_path)
+            clips.append(clip_path)
+            job["pct"] = min(88, pct_start + 18)
+
+        if not FFMPEG:
+            raise ValueError("Final video export-এর জন্য FFmpeg server-এ পাওয়া যাচ্ছে না।")
+        width, height = (720, 1280) if ratio == "9:16" else ((1080, 1080) if ratio == "1:1" else (1280, 720))
+        cmd = [FFMPEG, "-y"]
+        for clip in clips:
+            cmd += ["-i", clip]
+        cmd += ["-i", audio_path]
+        filters = []
+        for idx in range(len(clips)):
+            filters.append(
+                f"[{idx}:v]scale={width}:{height}:force_original_aspect_ratio=decrease,"
+                f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=24,format=yuv420p[v{idx}]"
+            )
+        filters.append("".join(f"[v{i}]" for i in range(len(clips))) +
+                       f"concat=n={len(clips)}:v=1:a=0[vout]")
+        output = os.path.join(job["dir"], "clipcut-script-to-video.mp4")
+        cmd += ["-filter_complex", ";".join(filters), "-map", "[vout]", "-map", f"{len(clips)}:a:0",
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", "24",
+                "-c:a", "aac", "-b:a", "160k", "-shortest", "-movflags", "+faststart", output]
+        proc = subprocess.run(cmd, capture_output=True, timeout=300)
+        if proc.returncode or not os.path.isfile(output) or os.path.getsize(output) == 0:
+            app.logger.warning("Script video FFmpeg failed: %s", proc.stderr.decode("utf-8", "ignore")[-1200:])
+            raise ValueError("Final video export করা যায়নি। আবার চেষ্টা করো।")
+        job["path"], job["name"] = output, "clipcut-script-to-video.mp4"
+        job["pct"], job["status"], job["error"] = 100, "ready", None
+    except Exception as exc:
+        job["status"] = "cancelled" if job["cancel"].is_set() else "error"
+        job["error"] = "Generation cancelled." if job["cancel"].is_set() else str(exc)[:240]
+
+
+@app.post("/api/script-video/start")
+def ai_script_video_start():
+    if not agnes_api_key():
+        return jsonify(error="Script to Video চালু করতে Render-এ AGNES_API_KEY সেট করতে হবে।"), 503
+    if not os.environ.get("SONEX_API_KEY", "").strip():
+        return jsonify(error="Voiceover-এর জন্য Render-এ SONEX_API_KEY সেট করতে হবে।"), 503
+    if not FFMPEG:
+        return jsonify(error="Final video export-এর জন্য FFmpeg প্রয়োজন।"), 503
+    body = request.get_json(silent=True) or {}
+    title = str(body.get("title") or "Clipcut AI Story")[:120]
+    narration = re.sub(r"\s+", " ", str(body.get("narration") or "")).strip()
+    scenes = body.get("scenes")
+    voice = str(body.get("voice") or "")
+    ratio = str(body.get("ratio") or "16:9")
+    if not narration or len(narration) > 1200:
+        return jsonify(error="Voiceover Script ঠিক করে দাও (সর্বোচ্চ 1200 characters)।"), 400
+    if not isinstance(scenes, list) or len(scenes) != 4 or any(not str(x).strip() or len(str(x)) > 900 for x in scenes):
+        return jsonify(error="চারটি Scene prompt পূরণ করতে হবে।"), 400
+    if voice not in SCRIPT_VOICES:
+        return jsonify(error="একটি Voice নির্বাচন করো।"), 400
+    if ratio not in ("16:9", "9:16", "1:1"):
+        return jsonify(error="একটি supported video ratio বেছে নাও।"), 400
+    job = new_video_job("script")
+    if not job:
+        return jsonify(error="একটি AI video এখন তৈরি হচ্ছে। সেটি শেষ হলে আবার চেষ্টা করো।"), 429
+    job["title"] = title
+    threading.Thread(target=script_video_worker,
+                     args=(job, title, narration, [str(x).strip() for x in scenes], voice, ratio),
+                     daemon=True).start()
+    return jsonify(id=job["id"], status="queued")
+
+
+@app.get("/api/video/jobs/<jid>")
+def ai_video_job_status(jid):
+    job = VIDEO_JOBS.get(jid)
+    if not job:
+        return jsonify(error="Video job পাওয়া যায়নি। আবার তৈরি করো।"), 404
+    return jsonify(status=job["status"], pct=round(job["pct"], 1), error=job.get("error"),
+                   title=job.get("title"), download=f"/api/video/jobs/{jid}/file" if job["status"] == "ready" else None)
+
+
+@app.delete("/api/video/jobs/<jid>")
+def ai_video_job_cancel(jid):
+    job = VIDEO_JOBS.get(jid)
+    if job:
+        job["cancel"].set()
+    return jsonify(ok=True)
+
+
+@app.get("/api/video/jobs/<jid>/file")
+def ai_video_job_file(jid):
+    job = VIDEO_JOBS.get(jid)
+    if not job or job["status"] != "ready" or not job.get("path"):
+        return jsonify(error="Video এখনো ready হয়নি।"), 404
+    return send_file(job["path"], as_attachment=False,
+                     download_name=job.get("name") or "clipcut-ai-video.mp4", mimetype="video/mp4")
+
+
+
 # ---------- AI Background Remover (Poof) ----------
 POOF_API = "https://api.poof.bg/v1"
 
