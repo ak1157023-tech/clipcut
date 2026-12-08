@@ -1077,38 +1077,84 @@ def ai_image_generate():
     if ratio not in AGNES_IMAGE_RATIOS:
         return jsonify(error="Choose a supported image ratio."), 400
 
-    upload = request.files.get("image")
-    image_data = None
-    if upload and upload.filename:
+    mode = (request.form.get("mode") or "").strip().lower()
+    if mode not in ("", "product", "tryon", "poster"):
+        return jsonify(error="Unknown AI Picture tool."), 400
+
+    def prepare_image(upload):
+        if not upload or not upload.filename:
+            return None
         name = os.path.basename(upload.filename)
         if os.path.splitext(name)[1].lower() not in (".jpg", ".jpeg", ".png", ".webp"):
-            return jsonify(error="শুধু JPG, PNG অথবা WEBP ছবি আপলোড করো।"), 400
+            raise ValueError("শুধু JPG, PNG অথবা WEBP ছবি আপলোড করো।")
         raw = upload.stream.read(10 * 1024 * 1024 + 1)
         if len(raw) > 10 * 1024 * 1024:
-            return jsonify(error="ছবির সাইজ ১০ MB-এর কম হতে হবে।"), 413
+            raise OverflowError("প্রতিটি ছবির সাইজ ১০ MB-এর কম হতে হবে।")
         if not raw:
-            return jsonify(error="Uploaded image is empty."), 400
-        try:
-            with Image.open(BytesIO(raw)) as source:
-                source.verify()
-            with Image.open(BytesIO(raw)) as source:
-                source.thumbnail((512, 512))
-                if source.mode in ("RGBA", "LA") or "transparency" in source.info:
-                    rgba = source.convert("RGBA")
-                    background = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
-                    background.alpha_composite(rgba)
-                    prepared = background.convert("RGB")
-                else:
-                    prepared = source.convert("RGB")
-                output = BytesIO()
-                prepared.save(output, format="PNG", optimize=True)
-                image_data = output.getvalue()
-        except (UnidentifiedImageError, OSError, ValueError):
-            return jsonify(error="এই ফাইলটি পড়া যাচ্ছে না। অন্য একটি JPG, PNG বা WEBP ছবি দাও।"), 400
+            raise ValueError("Uploaded image is empty.")
+        with Image.open(BytesIO(raw)) as source:
+            source.verify()
+        with Image.open(BytesIO(raw)) as source:
+            source.thumbnail((512, 512))
+            if source.mode in ("RGBA", "LA") or "transparency" in source.info:
+                rgba = source.convert("RGBA")
+                background = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
+                background.alpha_composite(rgba)
+                return background.convert("RGB")
+            return source.convert("RGB")
+
+    upload = request.files.get("image")
+    upload2 = request.files.get("image2")
+    image_data = None
+    try:
+        first_image = prepare_image(upload)
+        if mode == "product" and first_image is None:
+            return jsonify(error="Product photo আপলোড করো।"), 400
+        if mode == "tryon":
+            second_image = prepare_image(upload2)
+            if first_image is None or second_image is None:
+                return jsonify(error="Garment এবং Model—দুটি ছবিই আপলোড করতে হবে।"), 400
+            # Put the garment and model references side by side for the image model.
+            canvas = Image.new("RGB", (1024, 512), (245, 245, 245))
+            for source, left in ((first_image, 0), (second_image, 512)):
+                source.thumbnail((480, 460))
+                canvas.paste(source, (left + (512-source.width)//2, (512-source.height)//2))
+            output = BytesIO()
+            canvas.save(output, format="PNG", optimize=True)
+            image_data = output.getvalue()
+        elif first_image is not None:
+            output = BytesIO()
+            first_image.save(output, format="PNG", optimize=True)
+            image_data = output.getvalue()
+    except OverflowError as exc:
+        return jsonify(error=str(exc)), 413
+    except (UnidentifiedImageError, OSError, ValueError) as exc:
+        return jsonify(error=str(exc) or "এই ছবিটি পড়া যাচ্ছে না। JPG, PNG অথবা WEBP ছবি দাও।"), 400
 
     generation_prompt = prompt
     preserve_reference = request.form.get("preserve_reference", "true").strip().lower() not in ("0", "false", "off", "no")
-    if image_data and preserve_reference:
+    if mode == "product":
+        generation_prompt = (
+            "Create a premium photorealistic ecommerce product photograph using the uploaded item as the exact reference. "
+            "Preserve the product's shape, colour, material, pattern, labels, proportions and visible details. Do not redesign or replace it. "
+            "Change only the scene, lighting and background. Clean studio lighting, realistic soft shadow, sharp focus. USER STYLE: "
+            + (prompt or "Minimal luxury studio background, elegant neutral styling.")
+        )
+    elif mode == "tryon":
+        generation_prompt = (
+            "VIRTUAL TRY-ON TASK. The input canvas has TWO side-by-side reference photos: LEFT is the exact garment; RIGHT is the model/person. "
+            "Create a photorealistic fashion photo of the SAME person from the right reference wearing the exact garment from the left reference. "
+            "Preserve the person's face, identity, hairstyle and body proportions. Preserve garment design, colour, fabric, pattern, embroidery, "
+            "collar, buttons, sleeves and visible details. Do not invent logos or redesign the outfit. Realistic fit and anatomy. USER REQUEST: "
+            + (prompt or "Front-facing standing pose, clean premium studio background.")
+        )
+    elif mode == "poster":
+        generation_prompt = (
+            "Create a polished professional advertising poster or social media banner with strong visual hierarchy, premium typography, "
+            "balanced spacing and commercial graphic design quality. Use uploaded reference image as featured subject if supplied. "
+            "Render the requested short headline as accurately as possible and avoid extra random text. DESIGN BRIEF AND EXACT TEXT: " + prompt
+        )
+    elif image_data and preserve_reference:
         generation_prompt = (
             "STRICT IMAGE-TO-IMAGE PRODUCT AND OUTFIT PRESERVATION. "
             "The uploaded image is the single source of truth and must be faithfully preserved. "
