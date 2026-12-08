@@ -989,12 +989,38 @@ def create_text():
 
 
 
-# ---------- AI Text to Voice (Sonex Labs) ----------
+# ---------- Free Text to Voice (Microsoft Edge TTS) ----------
+# No paid API key or account balance is used. The voices are served by Edge TTS.
 TTS_VOICES = {
-    "itno7tbter": "Sonex Labs — Voice 1",
-    "968giueiul": "Sonex Labs — Voice 2",
-    "4w1m9lj090": "Sonex Labs — Voice 3",
+    "itno7tbter": "বাংলা পুরুষ — Pradeep",
+    "968giueiul": "বাংলা নারী — Nabanita",
+    "4w1m9lj090": "English male — Guy",
 }
+EDGE_TTS_VOICES = {
+    "itno7tbter": "bn-BD-PradeepNeural",
+    "968giueiul": "bn-BD-NabanitaNeural",
+    "4w1m9lj090": "en-US-GuyNeural",
+}
+
+
+def generate_free_tts(text, voice_id, speed=1.0):
+    import asyncio
+    import edge_tts
+
+    voice = EDGE_TTS_VOICES.get(voice_id)
+    if not voice:
+        raise ValueError("Choose a supported free voice.")
+    rate = f"{round((speed - 1.0) * 100):+d}%"
+
+    async def synthesize():
+        communicator = edge_tts.Communicate(text, voice, rate=rate)
+        audio = bytearray()
+        async for chunk in communicator.stream():
+            if chunk.get("type") == "audio":
+                audio.extend(chunk.get("data") or b"")
+        return bytes(audio)
+
+    return asyncio.run(synthesize())
 
 
 @app.post("/api/tts")
@@ -1007,11 +1033,7 @@ def create_tts():
     if len(text) > 5000:
         return jsonify(error="Text is too long. Maximum 5,000 characters per generation."), 400
     if voice not in TTS_VOICES:
-        return jsonify(error="Please choose one of the three Sonex Labs voices."), 400
-
-    api_key = os.environ.get("SONEX_API_KEY", "").strip()
-    if not api_key:
-        return jsonify(error="Sonex Labs is not connected yet. Add SONEX_API_KEY in Render Environment Variables."), 503
+        return jsonify(error="Please choose one of the three free voices."), 400
 
     try:
         speed = float(body.get("speed", 1.0))
@@ -1020,110 +1042,30 @@ def create_tts():
     speed = min(1.2, max(0.8, speed))
 
     try:
-        result = requests.post(
-            "https://api.sonexlabs.com/v1/speech",
-            headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
-            json={"text": text, "voice_id": voice, "language": "auto",
-                  "speed": speed, "output_format": "mp3", "sample_rate": 24000},
-            timeout=(10, 120),
-        )
-        if result.status_code == 401:
-            return jsonify(error="Sonex Labs API key is invalid. Check SONEX_API_KEY in Render."), 502
-        if result.status_code == 402:
-            return jsonify(error="Sonex Labs balance/credits are insufficient. Please check your Sonex account."), 402
-        if result.status_code == 429:
-            return jsonify(error="Sonex Labs is receiving too many requests. Please wait a moment and try again."), 429
-        if result.status_code >= 400:
-            app.logger.warning("Sonex Labs TTS returned HTTP %s: %s", result.status_code, result.text[:300])
-            return jsonify(error="Sonex Labs could not generate this voice. Please try again."), 502
-        if result.headers.get("X-Voice-Fallback", "").lower() == "true":
-            app.logger.error("Sonex Labs did not recognize requested voice ID %s: %s",
-                             voice, result.headers.get("X-Voice-Fallback-Reason", "unknown reason"))
-            return jsonify(error="Sonex Labs did not recognize this Voice ID. Check the ID in your Sonex dashboard."), 502
-        audio = result.content
+        audio = generate_free_tts(text, voice, speed)
         if not audio:
-            return jsonify(error="Sonex Labs returned an empty audio file."), 502
+            return jsonify(error="Free voice service returned an empty audio file. Try again."), 502
         return Response(
             audio,
             mimetype="audio/mpeg",
-            headers={"Content-Disposition": 'attachment; filename="clipcut-sonex-voice.mp3"',
+            headers={"Content-Disposition": 'attachment; filename="clipcut-free-voice.mp3"',
                      "Cache-Control": "no-store"}
         )
-    except requests.Timeout:
-        app.logger.warning("Sonex Labs TTS request timed out")
-        return jsonify(error="Sonex Labs took too long to respond. Please try again."), 504
-    except requests.RequestException:
-        app.logger.exception("Could not connect to Sonex Labs")
-        return jsonify(error="Could not connect to Sonex Labs. Please try again."), 502
+    except Exception:
+        app.logger.exception("Free Edge TTS generation failed")
+        return jsonify(error="Free voice service is temporarily unavailable. Please try again."), 502
 
 
-
-# ---------- AI Studio Image Generate (Cloudflare Workers AI Free Tier) ----------
-CF_IMAGE_MODEL = "@cf/black-forest-labs/flux-2-klein-4b"
-CF_IMAGE_RATIOS = {
-    "1:1": (1024, 1024),
-    "16:9": (1344, 768),
-    "9:16": (768, 1344),
-    "4:5": (896, 1120),
-}
-
-
-def cloudflare_image_error(response):
-    try:
-        payload = response.json()
-        errors = payload.get("errors") or []
-        if errors:
-            first = errors[0]
-            if isinstance(first, dict):
-                return str(first.get("message") or first.get("code") or "Cloudflare AI request failed.")[:220]
-        return str(payload.get("message") or "Cloudflare AI could not generate this image.")[:220]
-    except (ValueError, AttributeError):
-        return "Cloudflare AI could not generate this image."
-
-
-def cloudflare_generate_one(account_id, token, prompt, dimensions, image_data):
-    width, height = dimensions
-    parts = {
-        "prompt": (None, prompt),
-        "width": (None, str(width)),
-        "height": (None, str(height)),
-    }
-    if image_data:
-        parts["input_image_0"] = ("clipcut-reference.png", image_data, "image/png")
-    url = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{CF_IMAGE_MODEL}"
-    response = requests.post(
-        url, headers={"Authorization": f"Bearer {token}"},
-        files=parts, timeout=(20, 180)
-    )
-    if response.status_code >= 400:
-        message = cloudflare_image_error(response)
-        if response.status_code in (401, 403):
-            raise ValueError("Cloudflare API token ঠিক নেই অথবা Workers AI permission নেই।")
-        if response.status_code == 429:
-            raise ValueError("Cloudflare-এর Free daily quota বা rate limit শেষ হয়েছে। পরে আবার চেষ্টা করো।")
-        raise ValueError(message)
-    try:
-        payload = response.json()
-        encoded = (payload.get("result") or {}).get("image")
-    except (ValueError, AttributeError):
-        encoded = None
-    if not encoded or not isinstance(encoded, str):
-        raise ValueError("Cloudflare AI কোনো image result ফেরত দেয়নি।")
-    try:
-        raw = base64.b64decode(encoded, validate=True)
-    except (ValueError, TypeError):
-        raise ValueError("Cloudflare AI-এর image result সঠিক নয়।")
-    if not raw or len(raw) > 15 * 1024 * 1024:
-        raise ValueError("Generated image size is invalid.")
-    return base64.b64encode(raw).decode("ascii")
+# ---------- AI Studio Image Generate (Agnes AI free model) ----------
+AGNES_IMAGE_MODEL = "agnes-image-2.5-flash"
+AGNES_IMAGE_RATIOS = {"1:1", "16:9", "9:16", "4:5"}
 
 
 @app.post("/api/image/generate")
 def ai_image_generate():
-    account_id = os.environ.get("CF_ACCOUNT_ID", "").strip()
-    token = os.environ.get("CF_API_TOKEN", "").strip()
-    if not account_id or not token:
-        return jsonify(error="Image Generate চালু করতে Render Environment Variables-এ CF_ACCOUNT_ID এবং CF_API_TOKEN যোগ করতে হবে।"), 503
+    api_key = os.environ.get("AGNES_API_KEY", "").strip()
+    if not api_key:
+        return jsonify(error="Free Image Generate চালু করতে Render-এ AGNES_API_KEY সেট করতে হবে।"), 503
 
     prompt = (request.form.get("prompt") or "").strip()
     if not prompt:
@@ -1132,8 +1074,7 @@ def ai_image_generate():
         return jsonify(error="Prompt সর্বোচ্চ 1500 characters হতে পারবে।"), 400
 
     ratio = (request.form.get("ratio") or "1:1").strip()
-    dimensions = CF_IMAGE_RATIOS.get(ratio)
-    if not dimensions:
+    if ratio not in AGNES_IMAGE_RATIOS:
         return jsonify(error="Choose a supported image ratio."), 400
 
     upload = request.files.get("image")
@@ -1165,9 +1106,6 @@ def ai_image_generate():
         except (UnidentifiedImageError, OSError, ValueError):
             return jsonify(error="এই ফাইলটি পড়া যাচ্ছে না। অন্য একটি JPG, PNG বা WEBP ছবি দাও।"), 400
 
-    # When a reference photo is uploaded, default to strict product/outfit preservation.
-    # This steers the model to change only the requested scene/person while retaining the
-    # exact garment silhouette, neckline, placket/buttons, sleeves, fabric, colour and details.
     generation_prompt = prompt
     preserve_reference = request.form.get("preserve_reference", "true").strip().lower() not in ("0", "false", "off", "no")
     if image_data and preserve_reference:
@@ -1175,37 +1113,62 @@ def ai_image_generate():
             "STRICT IMAGE-TO-IMAGE PRODUCT AND OUTFIT PRESERVATION. "
             "The uploaded image is the single source of truth and must be faithfully preserved. "
             "If it contains clothing, reproduce that exact garment without redesigning or replacing it: "
-            "keep the same garment type (a Panjabi/kurta must remain a Panjabi/kurta, never a shirt), "
-            "same overall silhouette, length, collar/neckline, front placket, buttons, sleeves, cuffs, "
-            "fabric texture, colour, patterns, embroidery, stitching and every visible design detail. "
+            "keep the same garment type, silhouette, length, collar, buttons, sleeves, cuffs, fabric, "
+            "colour, patterns, embroidery, stitching and every visible design detail. "
             "Do not simplify, invent, remove, recolour or reinterpret any garment feature. "
-            "If the request asks to put the garment on a male model, dress the model in this exact garment; "
-            "change only the model, pose and/or background requested. Keep the garment visually dominant "
-            "and faithful to the reference. Do not add another outfit over it. "
-            "If any instruction conflicts with preserving the uploaded garment, preservation wins. "
-            "Photorealistic professional fashion photography. "
-            f"USER'S REQUEST: {prompt}"
+            "Change only the model, pose and/or background requested. Keep the garment visually dominant. "
+            "Photorealistic professional fashion photography. USER'S REQUEST: " + prompt
         )
 
+    payload = {
+        "model": AGNES_IMAGE_MODEL,
+        "prompt": generation_prompt,
+        "n": 2,
+        "size": "1K",
+        "extra_body": {"ratio": ratio},
+    }
+    if image_data:
+        data_uri = "data:image/png;base64," + base64.b64encode(image_data).decode("ascii")
+        payload["extra_body"]["image"] = [data_uri]
+        payload["extra_body"]["response_format"] = "b64_json"
+    else:
+        payload["return_base64"] = True
+
     try:
-        # Two independent generations are required for every user request.
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            futures = [
-                pool.submit(cloudflare_generate_one, account_id, token, generation_prompt, dimensions, image_data)
-                for _ in range(2)
-            ]
-            images = [future.result() for future in futures]
-        return jsonify(images=["data:image/png;base64," + item for item in images],
-                       model=CF_IMAGE_MODEL, count=2)
-    except ValueError as e:
-        return jsonify(error=str(e)), 429 if "quota" in str(e).lower() or "rate limit" in str(e).lower() else 502
+        response = requests.post(
+            f"{agnes_base()}/images/generations",
+            headers=agnes_headers(),
+            json=payload,
+            timeout=(20, 240),
+        )
+        if response.status_code >= 400:
+            message = agnes_error(response)
+            if response.status_code == 429:
+                return jsonify(error="Agnes free image limit or queue is busy. Wait and try again."), 429
+            if response.status_code in (401, 403):
+                return jsonify(error="AGNES_API_KEY সঠিক নয় অথবা API access নেই।"), 502
+            return jsonify(error=message), 502
+        result = response.json()
+        items = result.get("data") or []
+        images = []
+        for item in items[:2]:
+            encoded = item.get("b64_json")
+            if not encoded:
+                raise ValueError("Agnes did not return a base64 image. Try again later.")
+            raw = base64.b64decode(encoded, validate=True)
+            if not raw or len(raw) > 15 * 1024 * 1024:
+                raise ValueError("Generated image size is invalid.")
+            images.append("data:image/png;base64," + base64.b64encode(raw).decode("ascii"))
+        if not images:
+            raise ValueError("Agnes returned no generated images.")
+        return jsonify(images=images, model=AGNES_IMAGE_MODEL, count=len(images))
     except requests.Timeout:
         return jsonify(error="Image generation took too long. Please try again."), 504
     except requests.RequestException:
-        app.logger.exception("Cloudflare Workers AI image generation request failed")
-        return jsonify(error="Cloudflare AI service could not be reached. Please try again."), 502
-
-
+        app.logger.exception("Agnes image generation request failed")
+        return jsonify(error="Agnes free image service could not be reached. Try again."), 502
+    except (ValueError, TypeError) as exc:
+        return jsonify(error=str(exc)[:220]), 502
 
 
 # ---------- AI Video Studio (Agnes AI) ----------
@@ -1217,7 +1180,7 @@ VIDEO_JOBS = {}
 VIDEO_JOBS_LOCK = threading.Lock()
 VIDEO_MAX_UPLOAD = 10 * 1024 * 1024
 VIDEO_MAX_OUTPUT = 300 * 1024 * 1024
-SCRIPT_VOICES = {"itno7tbter": "Voice 1", "968giueiul": "Voice 2", "4w1m9lj090": "Voice 3"}
+SCRIPT_VOICES = EDGE_TTS_VOICES
 
 
 def agnes_api_key():
@@ -1246,53 +1209,9 @@ def agnes_error(response):
         return "Agnes AI request failed."
 
 
-def fal_api_key():
-    return os.environ.get("FAL_KEY", "").strip()
-
-
-def submit_fal_video(prompt, ratio, seconds, first_frame=None):
-    key = fal_api_key()
-    if not key:
-        raise ValueError("Alternative video provider is not configured. Add FAL_KEY in Render Environment Variables.")
-    model = "alibaba/wan-3.0/image-to-video" if first_frame else "alibaba/wan-3.0/text-to-video"
-    payload = {
-        "prompt": prompt,
-        "resolution": "720p",
-        "duration": max(5, min(15, int(seconds))),
-        "enable_safety_checker": True,
-    }
-    if first_frame:
-        payload["start_image_url"] = first_frame
-    else:
-        payload["aspect_ratio"] = ratio if ratio in ("16:9", "9:16", "1:1", "4:3") else "16:9"
-        payload["audio"] = False
-        payload["enable_prompt_expansion"] = False
-    response = requests.post(
-        f"https://queue.fal.run/{model}",
-        headers={"Authorization": f"Key {key}", "Content-Type": "application/json"},
-        json=payload, timeout=(20, 90),
-    )
-    if response.status_code >= 400:
-        try:
-            detail = response.json().get("detail") or response.json().get("error") or response.text
-        except ValueError:
-            detail = response.text
-        raise ValueError("Alternative video provider: " + str(detail)[:180])
-    data = response.json()
-    status_url, response_url = data.get("status_url"), data.get("response_url")
-    if not data.get("request_id") or not status_url or not response_url:
-        raise ValueError("Alternative video provider returned an invalid queue response.")
-    if not status_url.startswith("https://queue.fal.run/") or not response_url.startswith("https://queue.fal.run/"):
-        raise ValueError("Alternative video provider returned an unsafe queue URL.")
-    app.logger.info("Submitted video to fal fallback model %s (request %s)", model, data["request_id"])
-    return {"provider": "fal", "model": model, "status_url": status_url, "response_url": response_url}
-
-
 def create_agnes_video(prompt, ratio, seconds, first_frame=None, job=None):
     if not agnes_api_key():
-        if fal_api_key():
-            return submit_fal_video(prompt, ratio, seconds, first_frame)
-        raise ValueError("AI Video চালু করতে Render-এ AGNES_API_KEY অথবা FAL_KEY সেট করতে হবে।")
+        raise ValueError("ফ্রি AI Video চালু করতে Render-এ AGNES_API_KEY সেট করতে হবে।")
     payload = {
         "model": AGNES_VIDEO_MODEL, "prompt": prompt,
         "mode": "keyframe" if first_frame else "text",
@@ -1314,9 +1233,6 @@ def create_agnes_video(prompt, ratio, seconds, first_frame=None, job=None):
         msg = agnes_error(response)
         lower = msg.lower()
         queue_full = "queue" in lower and any(word in lower for word in ("full", "busy", "capacity", "limit"))
-        if queue_full and fal_api_key():
-            app.logger.warning("Agnes queue full; immediately switching this job to fal video provider.")
-            return submit_fal_video(prompt, ratio, seconds, first_frame)
         if queue_full and attempt < len(delays):
             delay = delays[attempt]
             app.logger.warning("Agnes video queue full; retrying in %s seconds (attempt %s/%s)",
@@ -1330,7 +1246,7 @@ def create_agnes_video(prompt, ratio, seconds, first_frame=None, job=None):
                 remaining -= step
             continue
         if queue_full:
-            raise ValueError("Agnes AI-এর video queue এখনো পূর্ণ। FAL_KEY যোগ করলে Clipcut বিকল্প Provider-এ সঙ্গে সঙ্গে চেষ্টা করবে।")
+            raise ValueError("Agnes AI-এর ফ্রি video queue এখনো পূর্ণ। কিছুক্ষণ পরে আবার চেষ্টা করো।")
         if response.status_code in (401, 403):
             raise ValueError("Agnes AI API key সঠিক নয় অথবা API access চালু নেই।")
         if response.status_code == 429:
@@ -1349,46 +1265,6 @@ def create_agnes_video(prompt, ratio, seconds, first_frame=None, job=None):
     return {"provider": "agnes", "video_id": str(video_id)}
 
 def wait_agnes_video(video_ref, job, start_pct, end_pct, timeout_seconds=1800):
-    if isinstance(video_ref, dict) and video_ref.get("provider") == "fal":
-        deadline = time.time() + timeout_seconds
-        key = fal_api_key()
-        while time.time() < deadline:
-            if job["cancel"].is_set():
-                raise Cancelled
-            time.sleep(5)
-            try:
-                status_response = requests.get(video_ref["status_url"],
-                    headers={"Authorization": f"Key {key}"}, timeout=(15, 45))
-                if status_response.status_code >= 400:
-                    raise ValueError("Alternative video provider status check failed.")
-                status = status_response.json()
-            except requests.RequestException:
-                job["error"] = "Alternative provider status check failed; retrying…"
-                continue
-            state = str(status.get("status") or "").upper()
-            if state == "IN_QUEUE":
-                position = status.get("queue_position")
-                job["error"] = f"Alternative provider queue position: {position}" if position is not None else "Alternative provider queue…"
-                job["pct"] = max(job["pct"], start_pct)
-                continue
-            if state == "IN_PROGRESS":
-                job["error"] = "Alternative provider is generating the video…"
-                job["pct"] = min(end_pct - 2, max(job["pct"], start_pct + 2))
-                continue
-            if state == "COMPLETED":
-                if status.get("error"):
-                    raise ValueError("Alternative video provider: " + str(status["error"])[:180])
-                result = requests.get(video_ref["response_url"],
-                    headers={"Authorization": f"Key {key}"}, timeout=(15, 90))
-                if result.status_code >= 400:
-                    raise ValueError("Alternative video provider could not return the completed video.")
-                data = result.json()
-                url = (data.get("video") or {}).get("url") or data.get("video_url") or data.get("url")
-                if not url:
-                    raise ValueError("Alternative provider completed the job but returned no video URL.")
-                job["pct"] = end_pct
-                return url
-        raise ValueError("Alternative video provider took too long. Please try again.")
     video_id = video_ref.get("video_id") if isinstance(video_ref, dict) else str(video_ref)
     root = agnes_base().removesuffix("/v1")
     deadline = time.time() + timeout_seconds
@@ -1431,6 +1307,7 @@ def wait_agnes_video(video_ref, job, start_pct, end_pct, timeout_seconds=1800):
         if state in ("failed", "error", "cancelled", "canceled"):
             raise ValueError(str(data.get("error") or data.get("message") or "AI video generation failed.")[:240])
     raise ValueError("Video তৈরি হতে বেশি সময় লাগছে। আবার চেষ্টা করো।")
+
 
 def download_generated_video(url, path):
     r, final = open_url(url)
@@ -1662,25 +1539,14 @@ def ai_script_video_plan():
 def script_video_worker(job, title, narration, scenes, voice, ratio):
     try:
         job["status"], job["title"], job["pct"] = "processing", title, 2
-        sonex_key = os.environ.get("SONEX_API_KEY", "").strip()
-        if not sonex_key:
-            raise ValueError("Voiceover-এর জন্য Render-এ SONEX_API_KEY সেট করা নেই।")
-        speech = requests.post(
-            "https://api.sonexlabs.com/v1/speech",
-            headers={"Authorization": f"Bearer {sonex_key}", "Content-Type": "application/json"},
-            json={"text": narration, "voice_id": voice, "language": "auto",
-                  "speed": 1.0, "output_format": "mp3", "sample_rate": 24000},
-            timeout=(15, 180),
-        )
-        if speech.status_code == 402:
-            raise ValueError("Sonex Labs voice credits শেষ। Voiceover credits check করো।")
-        if speech.status_code == 401:
-            raise ValueError("Sonex Labs API key সঠিক নয়।")
-        if speech.status_code >= 400 or not speech.content:
-            raise ValueError("AI voiceover তৈরি করা যায়নি। Sonex Labs পরে আবার চেষ্টা করো।")
+        if voice not in EDGE_TTS_VOICES:
+            raise ValueError("একটি supported free voice নির্বাচন করো।")
+        audio = generate_free_tts(narration, voice, 1.0)
+        if not audio:
+            raise ValueError("ফ্রি AI voiceover তৈরি করা যায়নি। আবার চেষ্টা করো।")
         audio_path = os.path.join(job["dir"], "narration.mp3")
         with open(audio_path, "wb") as audio_file:
-            audio_file.write(speech.content)
+            audio_file.write(audio)
 
         clips, last_submit = [], 0
         for index, scene_prompt in enumerate(scenes):
@@ -1736,8 +1602,6 @@ def script_video_worker(job, title, narration, scenes, voice, ratio):
 def ai_script_video_start():
     if not agnes_api_key():
         return jsonify(error="Script to Video চালু করতে Render-এ AGNES_API_KEY সেট করতে হবে।"), 503
-    if not os.environ.get("SONEX_API_KEY", "").strip():
-        return jsonify(error="Voiceover-এর জন্য Render-এ SONEX_API_KEY সেট করতে হবে।"), 503
     if not FFMPEG:
         return jsonify(error="Final video export-এর জন্য FFmpeg প্রয়োজন।"), 503
     body = request.get_json(silent=True) or {}
