@@ -2382,7 +2382,53 @@ picturePreview("picProductFile","picProductPreview");picturePreview("picTryGarme
 async function runPictureTool(cfg){const btn=$("#"+cfg.button),out=$("#"+cfg.output),prompt=($("#"+cfg.prompt).value||"").trim();if(cfg.required.some(id=>!$("#"+id).files[0]))return pictureStatus(cfg.status,"প্রয়োজনীয় ছবিগুলো আপলোড করো।",true);if(cfg.mode==="poster"&&!$("#picPosterHeadline").value.trim())return pictureStatus(cfg.status,"Main headline লিখো।",true);if(cfg.files.some(id=>$("#"+id).files[0]&&$("#"+id).files[0].size>10*1024*1024))return pictureStatus(cfg.status,"প্রতিটি ছবির সাইজ ১০ MB-এর কম হতে হবে।",true);const fd=new FormData();fd.append("mode",cfg.mode);fd.append("prompt",cfg.mode==="poster"?(prompt||"Premium modern advertising poster background with elegant balanced composition and clear empty space for text."):prompt);fd.append("ratio",$("#"+cfg.ratio).value);fd.append("preserve_reference","true");if(cfg.mode==="poster"){fd.append("poster_headline",$("#picPosterHeadline").value.trim());fd.append("poster_subtext",$("#picPosterSubtext").value.trim())}cfg.files.forEach((id,i)=>{const f=$("#"+id).files[0];if(f)fd.append(i===0?"image":"image2",f)});btn.disabled=true;btn.textContent="GENERATING…";out.replaceChildren();pictureStatus(cfg.status,"AI ছবি তৈরি করছে। একটু অপেক্ষা করো…");try{const res=await fetch("/api/image/generate",{method:"POST",body:fd});let data={};try{data=await res.json()}catch{}if(!res.ok)throw new Error(data.error||"ছবি তৈরি করা যায়নি।");if(!Array.isArray(data.images)||!data.images.length)throw new Error("AI কোনো ছবি ফেরত দেয়নি।");for(let i=0;i<data.images.length;i++){const src=data.images[i],wrap=document.createElement("div"),im=document.createElement("img"),a=document.createElement("a");let finalSrc=src;if(cfg.mode==="poster")finalSrc=await composePoster(src,$("#picPosterHeadline").value.trim(),$("#picPosterSubtext").value.trim());im.src=finalSrc;im.alt="AI Picture result "+(i+1);a.href=finalSrc;a.download="clipcut-"+cfg.mode+"-"+(i+1)+".png";a.className="btn pri";a.textContent="Download Image "+(i+1);wrap.append(im,a);out.append(wrap)}pictureStatus(cfg.status,"ছবি তৈরি হয়েছে। Preview করে Download করো।")}catch(e){pictureStatus(cfg.status,e.message||"AI সার্ভিসে সমস্যা হয়েছে। পরে আবার চেষ্টা করো।",true)}finally{btn.disabled=false;btn.textContent=cfg.label}}
 $("#picProductGenerate").onclick=()=>runPictureTool({mode:"product",button:"picProductGenerate",status:"picProductStatus",output:"picProductOutput",prompt:"picProductPrompt",ratio:"picProductRatio",files:["picProductFile"],required:["picProductFile"],label:"CREATE PRODUCT PHOTOS"});
 $("#picTryGenerate").onclick=()=>runPictureTool({mode:"tryon",button:"picTryGenerate",status:"picTryStatus",output:"picTryOutput",prompt:"picTryPrompt",ratio:"picTryRatio",files:["picTryGarment","picTryModel"],required:["picTryGarment","picTryModel"],label:"TRY ON OUTFIT"});
-async function composePoster(src,headline,subtext){const img=new Image();img.src=src;await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(new Error("Poster background could not be loaded."))});const canvas=document.createElement("canvas"),ctx=canvas.getContext("2d");canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;ctx.drawImage(img,0,0);const scale=canvas.width/1024,pad=48*scale,bandH=Math.min(canvas.height*.34,250*scale);ctx.fillStyle="rgba(0,0,0,.62)";ctx.fillRect(0,canvas.height-bandH,canvas.width,bandH);ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillStyle="#fff";ctx.shadowColor="rgba(0,0,0,.3)";ctx.shadowBlur=5*scale;let size=Math.min(76*scale,canvas.width*.105);ctx.font="800 "+size+"px Arial, sans-serif";while(ctx.measureText(headline).width>canvas.width-pad*2&&size>18*scale){size-=2*scale;ctx.font="800 "+size+"px Arial, sans-serif"}ctx.fillText(headline,canvas.width/2,canvas.height-bandH*((subtext ? 0.64 : 0.5)),canvas.width-pad*2);if(subtext){let subSize=Math.min(34*scale,canvas.width*.047);ctx.font="600 "+subSize+"px Arial, sans-serif";while(ctx.measureText(subtext).width>canvas.width-pad*2&&subSize>14*scale){subSize-=1*scale;ctx.font="600 "+subSize+"px Arial, sans-serif"}ctx.fillText(subtext,canvas.width/2,canvas.height-bandH*.24,canvas.width-pad*2)}return await new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(URL.createObjectURL(blob)):reject(new Error("Could not prepare poster download.")),"image/png"))}
+async function composePoster(src,headline,subtext){
+ const img=new Image();img.src=src;
+ await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(new Error("Poster background could not be loaded."))});
+ const canvas=document.createElement("canvas"),ctx=canvas.getContext("2d");
+ canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;
+ const w=canvas.width,h=canvas.height,scale=w/1024;
+ ctx.drawImage(img,0,0,w,h);
+ const margin=Math.max(34,Math.round(w*.065)),panelH=Math.round(h*(h>w?0.32:0.37)),panelY=h-panelH;
+ // Rich bottom gradient makes the exact headline readable without hiding the product.
+ const grad=ctx.createLinearGradient(0,panelY,0,h);
+ grad.addColorStop(0,"rgba(12,16,18,0.08)");grad.addColorStop(.22,"rgba(12,16,18,0.76)");grad.addColorStop(1,"rgba(12,16,18,0.94)");
+ ctx.fillStyle=grad;ctx.fillRect(0,panelY,w,panelH);
+ // Luxury editorial frame and accent graphics.
+ ctx.fillStyle="#D8B56D";ctx.fillRect(margin,panelY+Math.round(24*scale),Math.max(5,Math.round(7*scale)),panelH-Math.round(48*scale));
+ ctx.strokeStyle="rgba(232,204,145,.9)";ctx.lineWidth=Math.max(2,2*scale);
+ ctx.strokeRect(margin*.55,margin*.55,w-margin*1.1,h-margin*1.1);
+ ctx.beginPath();ctx.arc(w-margin*1.25,margin*1.2,Math.max(18,margin*.48),0,Math.PI*2);ctx.stroke();
+ // Small collection label.
+ ctx.textAlign="left";ctx.textBaseline="middle";ctx.shadowColor="transparent";
+ const labelSize=Math.max(13,Math.round(19*scale));ctx.font="700 "+labelSize+"px Arial, sans-serif";
+ const labelX=margin+Math.round(25*scale),labelY=panelY+Math.round(panelH*.22);
+ const label="THE STYLE EDIT";const labelW=ctx.measureText(label).width+Math.round(30*scale),labelH=Math.round(36*scale);
+ ctx.fillStyle="#D8B56D";ctx.beginPath();ctx.roundRect(labelX,labelY-labelH/2,labelW,labelH,labelH/2);ctx.fill();
+ ctx.fillStyle="#171717";ctx.fillText(label,labelX+Math.round(15*scale),labelY);
+ // Headline: left aligned and wrapped to fit the designed panel.
+ const textX=labelX,textMax=w-margin-textX;
+ let fontSize=Math.min(Math.round(62*scale),Math.round(w*.085));
+ const minSize=Math.max(18,Math.round(20*scale));
+ function linesFor(text,size,weight){ctx.font=weight+" "+size+"px Arial, sans-serif";const words=text.split(/\s+/);const lines=[];let line="";
+  for(const word of words){const test=line?line+" "+word:word;if(ctx.measureText(test).width>textMax&&line){lines.push(line);line=word}else line=test}
+  if(line)lines.push(line);return lines}
+ let headlineLines=linesFor(headline,fontSize,"800");
+ while((headlineLines.length>2||headlineLines.some(x=>ctx.measureText(x).width>textMax))&&fontSize>minSize){fontSize-=Math.max(1,Math.round(2*scale));headlineLines=linesFor(headline,fontSize,"800")}
+ const lineH=Math.round(fontSize*1.12),headlineY=labelY+labelH*.75;
+ ctx.font="800 "+fontSize+"px Arial, sans-serif";ctx.fillStyle="#FFFFFF";
+ headlineLines.slice(0,2).forEach((line,i)=>ctx.fillText(line,textX,headlineY+i*lineH));
+ if(subtext){
+  const subSize=Math.max(14,Math.min(Math.round(27*scale),Math.round(w*.038)));
+  ctx.font="500 "+subSize+"px Arial, sans-serif";ctx.fillStyle="#E8D7B5";
+  const subY=headlineY+headlineLines.slice(0,2).length*lineH+Math.round(13*scale);
+  const subLines=linesFor(subtext,subSize,"500").slice(0,2);
+  subLines.forEach((line,i)=>ctx.fillText(line,textX,subY+i*subSize*1.25));
+ }
+ // Decorative gold rule at the lower edge of the panel.
+ ctx.fillStyle="#D8B56D";ctx.fillRect(margin,h-Math.max(5,Math.round(7*scale)),w-margin*2,Math.max(5,Math.round(7*scale)));
+ return await new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(URL.createObjectURL(blob)):reject(new Error("Could not prepare poster download.")),"image/png"));
+}
 $("#picPosterGenerate").onclick=()=>runPictureTool({mode:"poster",button:"picPosterGenerate",status:"picPosterStatus",output:"picPosterOutput",prompt:"picPosterPrompt",ratio:"picPosterRatio",files:["picPosterFile"],required:[],label:"CREATE POSTER"});
 
 /* ===== AI Video Studio: Image to Video + Script to Video ===== */
