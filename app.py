@@ -1246,7 +1246,7 @@ def agnes_error(response):
         return "Agnes AI request failed."
 
 
-def create_agnes_video(prompt, ratio, seconds, first_frame=None):
+def create_agnes_video(prompt, ratio, seconds, first_frame=None, job=None):
     payload = {
         "model": AGNES_VIDEO_MODEL, "prompt": prompt,
         "mode": "keyframe" if first_frame else "text",
@@ -1258,15 +1258,45 @@ def create_agnes_video(prompt, ratio, seconds, first_frame=None):
         payload["aspect_ratio"] = ratio
     if first_frame:
         payload["first_frame"] = first_frame
-    response = requests.post(f"{agnes_base()}/videos", headers=agnes_headers(),
-                             json=payload, timeout=(20, 120))
-    if response.status_code >= 400:
+
+    # Agnes may temporarily reject submissions when its video queue is full.
+    # Retry only that condition; do not retry quota/auth errors or ambiguous timeouts.
+    delays = (20, 40, 60, 90, 120)
+    for attempt in range(len(delays) + 1):
+        if job and job["cancel"].is_set():
+            raise Cancelled
+        response = requests.post(f"{agnes_base()}/videos", headers=agnes_headers(),
+                                 json=payload, timeout=(20, 120))
+        if response.status_code < 400:
+            break
+
         msg = agnes_error(response)
+        queue_full = "queue" in msg.lower() and any(
+            word in msg.lower() for word in ("full", "busy", "capacity", "limit")
+        )
+        if queue_full and attempt < len(delays):
+            delay = delays[attempt]
+            app.logger.warning("Agnes video queue full; retrying submission in %s seconds (attempt %s/%s)",
+                               delay, attempt + 1, len(delays))
+            remaining = delay
+            while remaining > 0:
+                if job and job["cancel"].is_set():
+                    raise Cancelled
+                step = min(2, remaining)
+                time.sleep(step)
+                remaining -= step
+            continue
+
+        if queue_full:
+            raise ValueError("Agnes AI-এর video queue এখনো পূর্ণ। Clipcut ৫ বার চেষ্টা করেছে। ৫–১০ মিনিট পরে আবার চেষ্টা করো।")
         if response.status_code in (401, 403):
             raise ValueError("Agnes AI API key সঠিক নয় অথবা API access চালু নেই।")
         if response.status_code == 429:
             raise ValueError("Agnes AI rate limit/quota শেষ হয়েছে। কিছুক্ষণ পরে আবার চেষ্টা করো।")
         raise ValueError(msg)
+    else:
+        raise ValueError("Agnes AI video submission could not be completed.")
+
     try:
         data = response.json()
     except ValueError:
@@ -1361,7 +1391,7 @@ def new_video_job(kind):
 def video_job_worker(job, prompt, ratio, seconds, first_frame=None):
     try:
         job["status"], job["pct"] = "processing", 2
-        video_id = create_agnes_video(prompt, ratio, seconds, first_frame)
+        video_id = create_agnes_video(prompt, ratio, seconds, first_frame, job)
         job["provider_id"], job["pct"] = video_id, 8
         url = wait_agnes_video(video_id, job, 8, 92)
         path = os.path.join(job["dir"], "clipcut-image-to-video.mp4")
@@ -1583,7 +1613,7 @@ def script_video_worker(job, title, narration, scenes, voice, ratio):
                 wait_for = 60 - (time.time() - last_submit)
             pct_start = 8 + index * 19
             job["error"] = f"Scene {index + 1}/4 তৈরি হচ্ছে…"
-            video_id = create_agnes_video(scene_prompt, ratio, 5, None)
+            video_id = create_agnes_video(scene_prompt, ratio, 5, None, job)
             last_submit = time.time()
             url = wait_agnes_video(video_id, job, pct_start, pct_start + 17, timeout_seconds=1800)
             clip_path = os.path.join(job["dir"], f"scene-{index + 1}.mp4")
