@@ -1007,6 +1007,10 @@ main .sub,main .section-description,main .section-desc,main .title-description{d
       <label class="bgdrop" for="aiImageFile"><span><b>Choose an image (optional)</b>JPG, PNG or WEBP · Max 10 MB</span></label>
       <input id="aiImageFile" type="file" accept="image/jpeg,image/png,image/webp">
       <div class="ai-upload-preview" id="aiUploadPreview" hidden></div>
+      <label class="chk" style="margin:8px 0 12px;display:flex;align-items:center;gap:9px">
+        <input id="aiPreserve" type="checkbox" checked>
+        <span><b>Keep uploaded outfit/product exactly</b><small style="display:block;color:var(--mut);font-weight:400">পাঞ্জাবি/পোশাকের ডিজাইন, রং, কলার, বোতাম, হাতা ও কাপড় অপরিবর্তিত রাখবে।</small></span>
+      </label>
       <label class="tts-field" for="aiPrompt">তোমার নির্দেশ / Your prompt</label>
       <textarea class="field ai-prompt" id="aiPrompt" maxlength="1500" placeholder="উদাহরণ: এই ছবির ব্যাকগ্রাউন্ড বদলে একটি সুন্দর সবুজ বাগান করে দাও। অথবা: একটি সুন্দর cinematic sunset landscape তৈরি করো।"></textarea>
       <label class="tts-field" for="aiRatio">Image ratio</label>
@@ -2274,7 +2278,7 @@ $("#aiGenerate").addEventListener("click",async()=>{
   const prompt=$("#aiPrompt").value.trim(),file=$("#aiImageFile").files[0],btn=$("#aiGenerate");
   if(!prompt)return aiStatus("আগে বাংলায় বা English-এ কী করতে চাও লিখো।",true);
   if(file&&file.size>10*1024*1024)return aiStatus("ছবির সাইজ ১০ MB-এর কম হতে হবে।",true);
-  const fd=new FormData();fd.append("prompt",prompt);fd.append("ratio",$("#aiRatio").value);if(file)fd.append("image",file);
+  const fd=new FormData();fd.append("prompt",prompt);fd.append("ratio",$("#aiRatio").value);fd.append("preserve_reference",$("#aiPreserve").checked?"true":"false");if(file)fd.append("image",file);
   btn.disabled=true;btn.textContent="GENERATING…";$("#aiResults").replaceChildren();
   aiStatus("AI দুটি ছবি তৈরি করছে। একটু অপেক্ষা করো…");
   try{
