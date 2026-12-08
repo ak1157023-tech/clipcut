@@ -1115,15 +1115,10 @@ main .sub,main .section-description,main .section-desc,main .title-description{d
     <div class="tts-grid">
       <label class="tts-field">Choose a voice
         <select id="ttsVoice">
-          <optgroup label="Bangla — Deep Cinematic">
-            <option value="bn-BD-PradeepNeural" selected>Pradeep — Documentary Male (Bangladesh · Recommended)</option>
-            <option value="bn-BD-NabanitaNeural">Nabanita — Deep Cinematic Female (Bangladesh)</option>
-            <option value="bn-IN-BashkarNeural">Bashkar — Deep Cinematic Male (India)</option>
-            <option value="bn-IN-TanishaaNeural">Tanishaa — Deep Cinematic Female (India)</option>
-          </optgroup>
-          <optgroup label="English — Natural">
-            <option value="en-US-GuyNeural">Guy — Male</option>
-            <option value="en-US-AriaNeural">Aria — Female</option>
+          <optgroup label="Sonex Labs — AI Voices">
+            <option value="itno7tbter" selected>Sonex Labs — Voice 1</option>
+            <option value="968giueiul">Sonex Labs — Voice 2</option>
+            <option value="4w1m9lj090">Sonex Labs — Voice 3</option>
           </optgroup>
         </select>
       </label>
@@ -1146,7 +1141,7 @@ main .sub,main .section-description,main .section-desc,main .title-description{d
     <div class="tts-status" id="ttsStatus" role="status" aria-live="polite"></div>
     <audio class="tts-audio" id="ttsAudio" controls hidden></audio>
   </div>
-  <p class="hint" style="margin-top:14px">6 neural voices • Recommended Bangla documentary male voice • Balanced broadcast-style audio • MP3 download • Maximum 5,000 characters per generation</p>
+  <p class="hint" style="margin-top:14px">3 Sonex Labs voices • Adjustable speaking speed • MP3 download • Maximum 5,000 characters per generation</p>
 </section>
 
 <section id="history" hidden>
@@ -1978,7 +1973,7 @@ let ttsUrl="";
 ttsText.addEventListener("input",()=>{$("#ttsCount").textContent=ttsText.value.length.toLocaleString()+" / 5,000"});
 function ttsStatus(message,error=false){$("#ttsStatus").textContent=message;$("#ttsStatus").style.color=error?"var(--err)":"var(--mut)"}
 async function ttsMake(preview=false){
- const text=preview?(ttsVoice.value.startsWith("bn-")?"আপনি ক্লিপকাট টেক্সট টু ভয়েস ব্যবহার করছেন।":"Welcome to Clipcut. Create natural voiceovers in seconds."):ttsText.value.trim();
+ const text=preview?"ফুটবল শুধু একটি খেলা নয়। এটি কোটি মানুষের আবেগ, ভালোবাসা আর স্বপ্নের নাম।":ttsText.value.trim();
  if(!text)return ttsStatus("Please write or paste your text first.",true);
  const gen=$("#ttsGenerate"),pre=$("#ttsPreview"),dl=$("#ttsDownload");
  gen.disabled=pre.disabled=true;gen.textContent="Generating…";ttsStatus(preview?"Preparing voice preview…":"Generating your voice. Please wait…");
