@@ -1,5 +1,5 @@
 """Clipcut - backend. Run: python app.py  (or gunicorn app:app)"""
-import base64, hashlib, hmac, ipaddress, os, re, shutil, socket, struct, subprocess, tempfile, threading, time, uuid, zipfile
+import asyncio, base64, hashlib, hmac, ipaddress, os, re, shutil, socket, struct, subprocess, tempfile, threading, time, uuid, zipfile
 from datetime import timedelta
 from urllib.parse import urljoin, urlparse, unquote, quote
 
@@ -983,6 +983,66 @@ def create_text():
     if not j:
         return jsonify(error="Server is busy. Try again in a minute."), 429
     return jsonify(id=j["id"])
+
+
+
+# ---------- AI Text to Voice (Edge neural voices; no API key required) ----------
+TTS_VOICES = {
+    "bn-BD-PradeepNeural": "Pradeep",
+    "bn-BD-NabanitaNeural": "Nabanita",
+    "en-US-GuyNeural": "Guy",
+    "en-US-AriaNeural": "Aria",
+    "en-GB-RyanNeural": "Ryan",
+    "en-GB-SoniaNeural": "Sonia",
+}
+
+
+@app.post("/api/tts")
+def create_tts():
+    body = request.get_json(silent=True) or {}
+    text = (body.get("text") or "").strip()
+    voice = body.get("voice") or ""
+    if not text:
+        return jsonify(error="Please enter some text first."), 400
+    if len(text) > 5000:
+        return jsonify(error="Text is too long. Maximum 5,000 characters per generation."), 400
+    if voice not in TTS_VOICES:
+        return jsonify(error="Please choose one of the available voices."), 400
+    try:
+        speed = float(body.get("speed", 1.0))
+    except (TypeError, ValueError):
+        speed = 1.0
+    speed = min(1.2, max(0.8, speed))
+    rate_pct = round((speed - 1.0) * 100)
+    rate = f"{rate_pct:+d}%"
+    fd, path = tempfile.mkstemp(prefix="clipcut_tts_", suffix=".mp3")
+    os.close(fd)
+    try:
+        import edge_tts
+
+        async def generate():
+            communicate = edge_tts.Communicate(text, voice, rate=rate)
+            await communicate.save(path)
+
+        asyncio.run(generate())
+        with open(path, "rb") as audio_file:
+            audio = audio_file.read()
+        if not audio:
+            raise ValueError("The voice service returned an empty audio file.")
+        return Response(
+            audio,
+            mimetype="audio/mpeg",
+            headers={"Content-Disposition": 'attachment; filename="clipcut-voice.mp3"',
+                     "Cache-Control": "no-store"}
+        )
+    except Exception:
+        app.logger.exception("Text-to-voice generation failed")
+        return jsonify(error="Voice generation failed. Please try again in a moment."), 502
+    finally:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
 
 
 def janitor():
