@@ -1054,6 +1054,178 @@ def create_tts():
         return jsonify(error="Could not connect to Sonex Labs. Please try again."), 502
 
 
+
+# ---------- AI Background Remover (Poof) ----------
+POOF_API = "https://api.poof.bg/v1"
+
+
+def poof_error(response):
+    try:
+        payload = response.json()
+        err = payload.get("error") or payload.get("message") or payload.get("detail")
+        if isinstance(err, dict):
+            err = err.get("message") or err.get("code")
+        return str(err or "Background removal service could not process this file.")[:240]
+    except (ValueError, AttributeError):
+        return "Background removal service could not process this file."
+
+
+def poof_key():
+    return os.environ.get("POOF_API_KEY", "").strip()
+
+
+@app.post("/api/background/image")
+def background_remove_image():
+    key = poof_key()
+    if not key:
+        return jsonify(error="Background Remover is not connected yet. Add POOF_API_KEY in Render Environment Variables."), 503
+    upload = request.files.get("file")
+    if not upload or not upload.filename:
+        return jsonify(error="Choose an image first."), 400
+    name = os.path.basename(upload.filename)
+    if os.path.splitext(name)[1].lower() not in (".jpg", ".jpeg", ".png", ".webp", ".gif"):
+        return jsonify(error="Please upload a JPG, PNG, WEBP or GIF image."), 400
+    data = upload.stream.read(20 * 1024 * 1024 + 1)
+    if len(data) > 20 * 1024 * 1024:
+        return jsonify(error="Image must be 20 MB or smaller."), 413
+    if not data:
+        return jsonify(error="The selected image is empty."), 400
+    bg = (request.form.get("bg_color") or "").strip()
+    form = {"format": "png", "size": "full"}
+    if bg and bg != "transparent":
+        if not re.fullmatch(r"#[0-9a-fA-F]{6}", bg):
+            return jsonify(error="Choose a valid background colour."), 400
+        form.update({"channels": "rgb", "bg_color": bg})
+    try:
+        result = requests.post(
+            f"{POOF_API}/remove",
+            headers={"x-api-key": key},
+            files={"file": (name, data, upload.mimetype or "application/octet-stream")},
+            data=form, timeout=(15, 120)
+        )
+        if result.status_code >= 400:
+            return jsonify(error=poof_error(result)), result.status_code if result.status_code in (402, 429) else 502
+        if not result.content or not result.headers.get("Content-Type", "").startswith("image/"):
+            return jsonify(error="The background service returned an invalid image."), 502
+        ext = "png"
+        return Response(result.content, mimetype="image/png",
+                        headers={"Content-Disposition": f'attachment; filename="clipcut-no-background.{ext}"',
+                                 "Cache-Control": "no-store"})
+    except requests.Timeout:
+        return jsonify(error="Image processing took too long. Please try again."), 504
+    except requests.RequestException:
+        app.logger.exception("Poof image background removal request failed")
+        return jsonify(error="Could not connect to the background removal service."), 502
+
+
+@app.post("/api/background/video")
+def background_remove_video():
+    key = poof_key()
+    if not key:
+        return jsonify(error="Background Remover is not connected yet. Add POOF_API_KEY in Render Environment Variables."), 503
+    upload = request.files.get("file")
+    if not upload or not upload.filename:
+        return jsonify(error="Choose a video first."), 400
+    name = os.path.basename(upload.filename)
+    if os.path.splitext(name)[1].lower() not in (".mp4", ".mov", ".webm", ".m4v", ".mkv", ".gif"):
+        return jsonify(error="Please upload an MP4, MOV, WEBM, M4V or MKV video."), 400
+    data = upload.stream.read(100 * 1024 * 1024 + 1)
+    if len(data) > 100 * 1024 * 1024:
+        return jsonify(error="Video must be 100 MB or smaller."), 413
+    if not data:
+        return jsonify(error="The selected video is empty."), 400
+    fmt = request.form.get("format", "webm")
+    if fmt not in ("webm", "mov", "mp4", "gif"):
+        return jsonify(error="Choose a supported video output format."), 400
+    form = {"format": fmt, "size": request.form.get("size", "hd")}
+    if form["size"] not in ("preview", "medium", "hd", "full"):
+        form["size"] = "hd"
+    bg = (request.form.get("bg_color") or "").strip()
+    if fmt == "mp4":
+        form["bg_color"] = bg if re.fullmatch(r"#[0-9a-fA-F]{6}", bg) else "#00ff00"
+    try:
+        result = requests.post(
+            f"{POOF_API}/remove",
+            headers={"x-api-key": key},
+            files={"file": (name, data, upload.mimetype or "application/octet-stream")},
+            data=form, timeout=(15, 180)
+        )
+        if result.status_code >= 400:
+            return jsonify(error=poof_error(result)), result.status_code if result.status_code in (402, 429) else 502
+        try:
+            job = result.json()
+        except ValueError:
+            return jsonify(error="The video service returned an invalid job response."), 502
+        jid = str(job.get("id") or "")
+        if result.status_code != 202 or not re.fullmatch(r"job_[A-Za-z0-9_-]{6,100}", jid):
+            return jsonify(error="The video service did not create a valid processing job."), 502
+        return jsonify(id=jid, status=job.get("status", "queued"),
+                       duration_seconds=job.get("duration_seconds"),
+                       credits=job.get("credits"), format=job.get("format", fmt)), 202
+    except requests.Timeout:
+        return jsonify(error="Video upload took too long. Please try again."), 504
+    except requests.RequestException:
+        app.logger.exception("Poof video background removal request failed")
+        return jsonify(error="Could not connect to the video background removal service."), 502
+
+
+@app.get("/api/background/video/<jid>")
+def background_video_status(jid):
+    if not re.fullmatch(r"job_[A-Za-z0-9_-]{6,100}", jid):
+        return jsonify(error="Invalid video job ID."), 400
+    key = poof_key()
+    if not key:
+        return jsonify(error="POOF_API_KEY is not configured on the server."), 503
+    try:
+        result = requests.get(f"{POOF_API}/jobs/{jid}", headers={"x-api-key": key}, timeout=(10, 30))
+        if result.status_code >= 400:
+            return jsonify(error=poof_error(result)), 502
+        job = result.json()
+        err = job.get("error")
+        if isinstance(err, dict):
+            err = err.get("message") or err.get("code")
+        return jsonify(id=jid, status=job.get("status"), progress=job.get("progress", 0),
+                       result_ready=bool(job.get("result_url")), error=err,
+                       format=job.get("format", "webm"))
+    except (requests.RequestException, ValueError):
+        return jsonify(error="Could not check video processing status. Please retry."), 502
+
+
+@app.get("/api/background/video/<jid>/download")
+def background_video_download(jid):
+    if not re.fullmatch(r"job_[A-Za-z0-9_-]{6,100}", jid):
+        return jsonify(error="Invalid video job ID."), 400
+    key = poof_key()
+    if not key:
+        return jsonify(error="POOF_API_KEY is not configured on the server."), 503
+    try:
+        status = requests.get(f"{POOF_API}/jobs/{jid}", headers={"x-api-key": key}, timeout=(10, 30))
+        if status.status_code >= 400:
+            return jsonify(error=poof_error(status)), 502
+        job = status.json()
+        url = job.get("result_url") or ""
+        if job.get("status") != "completed" or urlparse(url).hostname != "cdn.poof.bg" or urlparse(url).scheme != "https":
+            return jsonify(error="The processed video is not ready to download."), 409
+        media = requests.get(url, stream=True, timeout=(15, 120))
+        if media.status_code >= 400:
+            media.close()
+            return jsonify(error="Could not download the processed video."), 502
+        content_type = media.headers.get("Content-Type", "video/webm")
+        def chunks():
+            try:
+                for chunk in media.iter_content(1024 * 1024):
+                    if chunk:
+                        yield chunk
+            finally:
+                media.close()
+        ext = {"video/quicktime": "mov", "video/mp4": "mp4", "image/gif": "gif"}.get(content_type.split(";")[0], "webm")
+        return Response(stream_with_context(chunks()), mimetype=content_type,
+                        headers={"Content-Disposition": f'attachment; filename="clipcut-no-background.{ext}"',
+                                 "Cache-Control": "no-store"})
+    except (requests.RequestException, ValueError):
+        return jsonify(error="Could not download the processed video."), 502
+
+
 def janitor():
     while True:
         time.sleep(300)

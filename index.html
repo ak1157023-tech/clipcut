@@ -830,6 +830,22 @@ main .sub,main .section-description,main .section-desc,main .title-description{d
 .tts-audio{width:100%;margin-top:16px}
 @media(max-width:600px){.tts-grid{grid-template-columns:1fr}.tts-card{padding:16px}}
 
+
+/* ===== Photo + Video Background Remover ===== */
+.bgremove-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+.bgremove-card{background:var(--panel);backdrop-filter:var(--glass-blur);border:1.5px solid var(--line);border-radius:24px;padding:20px;box-shadow:var(--glass-shadow);min-width:0}
+.bgremove-card h2{font-size:1.15rem;margin:0 0 8px;color:var(--ink)}
+.bgremove-card p{color:var(--mut);font-size:.86rem;margin:0 0 14px}
+.bgremove-card input[type=file],.bgremove-card select{width:100%;min-width:0;margin:8px 0 12px}
+.bgdrop{display:grid;place-items:center;min-height:125px;border:1.5px dashed rgba(255,255,255,.38);border-radius:16px;background:rgba(17,12,41,.35);padding:16px;text-align:center;color:var(--mut)}
+.bgdrop b{color:var(--ink);display:block;margin-bottom:5px}
+.bgpreview{margin-top:14px;text-align:center;line-height:0;background:repeating-conic-gradient(#aaa 0 25%,#fff 0 50%) 50%/18px 18px;border-radius:16px;overflow:hidden}
+.bgpreview img,.bgpreview video{max-width:100%;max-height:360px;object-fit:contain}
+.bgstatus{min-height:24px;color:var(--mut);font-size:.85rem;margin:12px 0}
+.bgdownload{display:block;text-align:center;text-decoration:none;margin-top:12px}
+.bgcredits{border:1px solid rgba(255,138,80,.35);border-radius:12px;padding:10px 12px;color:var(--mut);font-size:.8rem;margin:10px 0 14px}
+@media(max-width:760px){.bgremove-grid{grid-template-columns:1fr}}
+
 </style>
 </head>
 <body>
@@ -884,6 +900,8 @@ main .sub,main .section-description,main .section-desc,main .title-description{d
     <a class="tool" href="#tts"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M7 8v8M17 8v8M3 10v4M21 10v4"/></svg></span><b>Text to Voice</b><i class="go-ar">Open &rarr;</i></a>
     <a class="tool pk" href="#shorts"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg></span><b>Best Shorts AI</b><i class="go-ar">Open &rarr;</i></a>
     <a class="tool" href="#wmremover"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3s6 6.2 6 10.5a6 6 0 0 1-12 0C6 9.2 12 3 12 3z"/><path d="M4 4l16 16"/></svg></span><b>Watermark Remover</b><i class="go-ar">Open &rarr;</i></a>
+    <a class="tool" href="#bgphoto"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg></span><b>Photo Background Remover</b><i class="go-ar">Open &rarr;</i></a>
+    <a class="tool" href="#bgvideo"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="13" height="14" rx="2"/><path d="m16 10 5-3v10l-5-3z"/></svg></span><b>Video Background Remover</b><i class="go-ar">Open &rarr;</i></a>
   </div>
 </section>
 
@@ -1105,6 +1123,43 @@ main .sub,main .section-description,main .section-desc,main .title-description{d
   </div>
 </section>
 
+<section id="bgphoto" hidden>
+  <h1>Photo <span>Background Remover</span></h1>
+  <div class="bgremove-grid"><div class="bgremove-card">
+    <h2>Upload Photo</h2><p>Remove the background and download a transparent PNG.</p>
+    <label class="bgdrop" for="bgPhotoFile"><span><b>Choose an image</b>JPG, PNG, WEBP or GIF · Max 20 MB</span></label>
+    <input id="bgPhotoFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif">
+    <label for="bgPhotoColor" class="tts-field">Background after removal</label>
+    <select class="field" id="bgPhotoColor"><option value="transparent">Transparent PNG</option><option value="#ffffff">White</option><option value="#000000">Black</option><option value="#00ff00">Green screen</option></select>
+    <button class="btn pri go" id="bgPhotoGo" type="button">REMOVE PHOTO BACKGROUND</button>
+    <div class="bgstatus" id="bgPhotoStatus" role="status" aria-live="polite"></div>
+  </div><div class="bgremove-card">
+    <h2>Result</h2><p>Your background-free image will appear here.</p>
+    <div class="bgpreview" id="bgPhotoPreview"></div>
+    <a class="btn pri bgdownload" id="bgPhotoDownload" hidden download="clipcut-no-background.png">Download PNG</a>
+  </div></div>
+</section>
+
+<section id="bgvideo" hidden>
+  <h1>Video <span>Background Remover</span></h1>
+  <div class="bgremove-grid"><div class="bgremove-card">
+    <h2>Upload Video</h2><p>Remove the background from a video while keeping the main subject.</p>
+    <label class="bgdrop" for="bgVideoFile"><span><b>Choose a video</b>MP4, MOV, WEBM, M4V or MKV · Max 100 MB · Max 5 minutes</span></label>
+    <input id="bgVideoFile" type="file" accept="video/mp4,video/quicktime,video/webm,.m4v,.mkv">
+    <label for="bgVideoFormat" class="tts-field">Output format</label>
+    <select class="field" id="bgVideoFormat"><option value="webm">Transparent WebM (recommended)</option><option value="mov">Transparent MOV (ProRes)</option><option value="mp4">Green-screen MP4</option><option value="gif">Transparent GIF (no audio)</option></select>
+    <label for="bgVideoSize" class="tts-field">Output quality</label>
+    <select class="field" id="bgVideoSize"><option value="hd" selected>HD 1080p</option><option value="medium">Medium 720p</option><option value="full">Original (up to 4K)</option></select>
+    <div class="bgcredits">Free plan: 100 credits/month. Video uses 5 credits per second (about 20 seconds of video per month). The app will show the estimated charge before processing.</div>
+    <button class="btn pri go" id="bgVideoGo" type="button">REMOVE VIDEO BACKGROUND</button>
+    <div class="bgstatus" id="bgVideoStatus" role="status" aria-live="polite"></div>
+  </div><div class="bgremove-card">
+    <h2>Processed Video</h2><p>Keep this page open while AI processing finishes.</p>
+    <div class="bgpreview" id="bgVideoPreview"></div>
+    <a class="btn pri bgdownload" id="bgVideoDownload" hidden download="clipcut-no-background.webm">Download Video</a>
+  </div></div>
+</section>
+
 <section id="tts" hidden>
   <h1>AI <span>Text to Voice</span></h1>
   <p class="sub">Turn your script into natural-sounding speech and download it as an MP3.</p>
@@ -1149,7 +1204,7 @@ main .sub,main .section-description,main .section-desc,main .title-description{d
   <div class="hist" id="hist"></div>
 </section>
 
-<div class="pager" role="navigation" aria-label="Slides"><button id="pgPrev" type="button" aria-label="Previous slide">&#8249;</button><span class="dots"><button class="dot" type="button" aria-label="Home" title="Home"></button><button class="dot" type="button" aria-label="URL Downloader" title="URL Downloader"></button><button class="dot" type="button" aria-label="Export" title="Export"></button><button class="dot" type="button" aria-label="Clip" title="Clip"></button><button class="dot" type="button" aria-label="Text" title="Text"></button><button class="dot" type="button" aria-label="Text to Voice" title="Text to Voice"></button><button class="dot" type="button" aria-label="Best Shorts" title="Best Shorts"></button><button class="dot" type="button" aria-label="Watermark Remover" title="Watermark Remover"></button><button class="dot" type="button" aria-label="Download History" title="Download History"></button></span><button id="pgNext" type="button" aria-label="Next slide">&#8250;</button></div>
+<div class="pager" role="navigation" aria-label="Slides"><button id="pgPrev" type="button" aria-label="Previous slide">&#8249;</button><span class="dots"><button class="dot" type="button" aria-label="Home" title="Home"></button><button class="dot" type="button" aria-label="URL Downloader" title="URL Downloader"></button><button class="dot" type="button" aria-label="Export" title="Export"></button><button class="dot" type="button" aria-label="Clip" title="Clip"></button><button class="dot" type="button" aria-label="Text" title="Text"></button><button class="dot" type="button" aria-label="Text to Voice" title="Text to Voice"></button><button class="dot" type="button" aria-label="Best Shorts" title="Best Shorts"></button><button class="dot" type="button" aria-label="Watermark Remover" title="Watermark Remover"></button><button class="dot" type="button" aria-label="Photo Background Remover" title="Photo Background Remover"></button><button class="dot" type="button" aria-label="Video Background Remover" title="Video Background Remover"></button><button class="dot" type="button" aria-label="Download History" title="Download History"></button></span><button id="pgNext" type="button" aria-label="Next slide">&#8250;</button></div>
 </main>
 
 <script>
@@ -1161,7 +1216,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function api(p,o){const r=await fetch(p,o);if(!r.ok){let m="Request failed.";try{m=(await r.json()).error||m}catch{}throw new Error(m)}return r}
 
 /* navigation */
-const SLIDES=["home","downloader","export","clip","text","tts","shorts","wmremover","history"],SLIDE_NAMES={home:"Home",downloader:"URL Downloader",export:"Export",clip:"Clip",text:"Text",tts:"Text to Voice",shorts:"Best Shorts",wmremover:"Watermark Remover",history:"Download History"};
+const SLIDES=["home","downloader","export","clip","text","tts","shorts","wmremover","bgphoto","bgvideo","history"],SLIDE_NAMES={home:"Home",downloader:"URL Downloader",export:"Export",clip:"Clip",text:"Text",tts:"Text to Voice",shorts:"Best Shorts",wmremover:"Watermark Remover",bgphoto:"Photo Background Remover",bgvideo:"Video Background Remover",history:"Download History"};
 let slideNow=-1;
 function route(){const v=SLIDES.includes(location.hash.slice(1))?location.hash.slice(1):"home",i=SLIDES.indexOf(v),dir=slideNow<0||i===slideNow?"":(i>slideNow?"slide-r":"slide-l");
  SLIDES.forEach(x=>$("#"+x).hidden=x!==v);
@@ -1966,6 +2021,73 @@ document.addEventListener("keydown",e=>{if(e.ctrlKey||e.metaKey||e.altKey||/INPU
  const i=+e.key;if(i>=1&&i<SLIDES.length)location.hash=SLIDES[i];else if(e.key==="0")location.hash=""});
 
 SLIDES.slice(1).forEach(id=>$("#"+id).insertAdjacentHTML("afterbegin",'<a class="back" href="#">&lsaquo; Home</a>'));
+
+
+// ===== Separate Photo + Video Background Removers =====
+let bgPhotoUrl="",bgVideoUrl="";
+function bgSetStatus(id,message,error=false){const el=$("#"+id);el.textContent=message||"";el.style.color=error?"var(--err)":"var(--mut)"}
+function bgClearResult(kind){
+ const img=kind==="photo",prev=$(img?"#bgPhotoPreview":"#bgVideoPreview"),dl=$(img?"#bgPhotoDownload":"#bgVideoDownload");
+ if(img&&bgPhotoUrl)URL.revokeObjectURL(bgPhotoUrl);
+ if(!img&&bgVideoUrl)URL.revokeObjectURL(bgVideoUrl);
+ if(img)bgPhotoUrl="";else bgVideoUrl="";
+ prev.replaceChildren();dl.hidden=true;dl.removeAttribute("href");
+}
+async function bgError(res){let m="Background removal failed.";try{m=(await res.json()).error||m}catch{}return m}
+$("#bgPhotoGo").addEventListener("click",async()=>{
+ const file=$("#bgPhotoFile").files[0];if(!file)return bgSetStatus("bgPhotoStatus","Choose a photo first.",true);
+ if(file.size>20*1024*1024)return bgSetStatus("bgPhotoStatus","Image must be 20 MB or smaller.",true);
+ const btn=$("#bgPhotoGo");btn.disabled=true;bgSetStatus("bgPhotoStatus","Uploading photo and removing background…");bgClearResult("photo");
+ try{
+  const fd=new FormData();fd.append("file",file);fd.append("bg_color",$("#bgPhotoColor").value);
+  const res=await fetch("/api/background/image",{method:"POST",body:fd});
+  if(!res.ok)throw new Error(await bgError(res));
+  const blob=await res.blob();if(!blob.size)throw new Error("The service returned an empty image.");
+  bgPhotoUrl=URL.createObjectURL(blob);const im=new Image();im.alt="Background removed";im.src=bgPhotoUrl;$("#bgPhotoPreview").append(im);
+  const dl=$("#bgPhotoDownload");dl.href=bgPhotoUrl;dl.download=$("#bgPhotoColor").value==="transparent"?"clipcut-transparent-background.png":"clipcut-new-background.png";dl.textContent="Download PNG";dl.hidden=false;
+  bgSetStatus("bgPhotoStatus","Background removed successfully.");
+ }catch(e){bgSetStatus("bgPhotoStatus",e.message||"Could not remove the background.",true)}
+ finally{btn.disabled=false}
+});
+$("#bgVideoGo").addEventListener("click",async()=>{
+ const file=$("#bgVideoFile").files[0];if(!file)return bgSetStatus("bgVideoStatus","Choose a video first.",true);
+ if(file.size>100*1024*1024)return bgSetStatus("bgVideoStatus","Video must be 100 MB or smaller.",true);
+ const preview=document.createElement("video");preview.preload="metadata";preview.src=URL.createObjectURL(file);
+ try{await new Promise((resolve,reject)=>{preview.onloadedmetadata=resolve;preview.onerror=()=>reject(new Error("Could not read this video."))})}
+ catch(e){URL.revokeObjectURL(preview.src);return bgSetStatus("bgVideoStatus",e.message,true)}
+ const duration=preview.duration;URL.revokeObjectURL(preview.src);
+ if(!Number.isFinite(duration)||duration<=0||duration>300)return bgSetStatus("bgVideoStatus","Video must be 5 minutes or shorter.",true);
+ const credits=Math.ceil(duration)*(Number(preview.videoHeight)>0?5:5);
+ const fmt=$("#bgVideoFormat").value;
+ const charge=confirm("This video is about "+duration.toFixed(1)+" seconds. Estimated cost: "+credits+" credits. The free plan includes 100 credits/month (about 20 seconds of video). Continue?");
+ if(!charge)return;
+ const btn=$("#bgVideoGo");btn.disabled=true;bgClearResult("video");bgSetStatus("bgVideoStatus","Uploading video…");
+ try{
+  const fd=new FormData();fd.append("file",file);fd.append("format",fmt);fd.append("size",$("#bgVideoSize").value);
+  const res=await fetch("/api/background/video",{method:"POST",body:fd});
+  if(!res.ok)throw new Error(await bgError(res));
+  const job=await res.json();bgSetStatus("bgVideoStatus","Video accepted ("+(job.credits||credits)+" credits). Waiting for AI processing…");
+  let done=null;
+  for(let n=0;n<200;n++){
+   await sleep(3000);
+   const st=await fetch("/api/background/video/"+encodeURIComponent(job.id));
+   if(!st.ok)throw new Error(await bgError(st));
+   const data=await st.json();
+   if(data.status==="failed")throw new Error(data.error||"Video processing failed; credits should be refunded.");
+   const pct=Math.max(0,Math.min(100,Math.round((Number(data.progress)||0)*100)));
+   bgSetStatus("bgVideoStatus",data.status==="completed"?"Preparing download…":"AI processing: "+pct+"%");
+   if(data.status==="completed"){done=data;break}
+  }
+  if(!done)throw new Error("Processing is taking longer than expected. Try again later.");
+  const out=await fetch("/api/background/video/"+encodeURIComponent(job.id)+"/download");
+  if(!out.ok)throw new Error(await bgError(out));
+  const blob=await out.blob();if(!blob.size)throw new Error("The processed video is empty.");
+  bgVideoUrl=URL.createObjectURL(blob);const v=document.createElement("video");v.controls=true;v.playsInline=true;v.src=bgVideoUrl;$("#bgVideoPreview").append(v);
+  const dl=$("#bgVideoDownload");dl.href=bgVideoUrl;dl.download="clipcut-no-background."+(fmt==="mov"?"mov":fmt==="mp4"?"mp4":fmt==="gif"?"gif":"webm");dl.textContent="Download Video";dl.hidden=false;
+  bgSetStatus("bgVideoStatus","Video background removed successfully. Download it now.");
+ }catch(e){bgSetStatus("bgVideoStatus",e.message||"Could not remove video background.",true)}
+ finally{btn.disabled=false}
+});
 
 /* ===== AI Text-to-Voice Studio ===== */
 const ttsText=$("#ttsText"),ttsVoice=$("#ttsVoice"),ttsSpeed=$("#ttsSpeed"),ttsAudio=$("#ttsAudio");
