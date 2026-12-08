@@ -1013,10 +1013,12 @@ def create_tts():
     except (TypeError, ValueError):
         speed = 1.0
     speed = min(1.2, max(0.8, speed))
-    rate_pct = round((speed - 1.0) * 100)
-    rate = f"{rate_pct:+d}%"
     is_bangla = voice.startswith(("bn-BD-", "bn-IN-"))
-    pitch = "-8Hz" if is_bangla else "+0Hz"
+    # Documentary narration: a slightly calmer pace and lower register for male Bangla voices.
+    is_bangla_male = voice in ("bn-BD-PradeepNeural", "bn-IN-BashkarNeural")
+    rate_pct = round((speed - 1.0) * 100) - (4 if is_bangla_male else 0)
+    rate = f"{rate_pct:+d}%"
+    pitch = "-10Hz" if is_bangla_male else ("+0Hz" if is_bangla else "+0Hz")
     fd, path = tempfile.mkstemp(prefix="clipcut_tts_", suffix=".mp3")
     os.close(fd)
     processed_path = path[:-4] + "_cinematic.mp3"
@@ -1029,11 +1031,15 @@ def create_tts():
 
         asyncio.run(generate())
         final_path = path
-        # Add a restrained cinematic tone to Bangla narration when FFmpeg is available.
-        if is_bangla and FFMPEG:
+        # Gentle broadcast-style mastering for male Bangla documentary narration.
+        # This improves balance and loudness; it does not turn a synthetic voice into a human recording.
+        if is_bangla_male and FFMPEG:
             result = subprocess.run(
                 [FFMPEG, "-y", "-i", path, "-af",
-                 "bass=g=3:f=110,acompressor=threshold=0.08:ratio=2.2:attack=20:release=250",
+                 "highpass=f=75,lowpass=f=11500,equalizer=f=120:t=q:w=0.9:g=1.8,"
+                 "equalizer=f=2800:t=q:w=1:g=1.2,"
+                 "acompressor=threshold=0.12:ratio=2:attack=18:release=220:makeup=1.5,"
+                 "loudnorm=I=-16:TP=-1.5:LRA=7",
                  "-codec:a", "libmp3lame", "-b:a", "192k", processed_path],
                 capture_output=True, timeout=90
             )
