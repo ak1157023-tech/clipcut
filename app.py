@@ -988,12 +988,12 @@ def create_text():
 
 # ---------- AI Text to Voice (Edge neural voices; no API key required) ----------
 TTS_VOICES = {
-    "bn-BD-PradeepNeural": "Pradeep",
-    "bn-BD-NabanitaNeural": "Nabanita",
-    "en-US-GuyNeural": "Guy",
-    "en-US-AriaNeural": "Aria",
-    "en-GB-RyanNeural": "Ryan",
-    "en-GB-SoniaNeural": "Sonia",
+    "bn-BD-PradeepNeural": "Pradeep — Bangladesh male",
+    "bn-BD-NabanitaNeural": "Nabanita — Bangladesh female",
+    "bn-IN-BashkarNeural": "Bashkar — India male",
+    "bn-IN-TanishaaNeural": "Tanishaa — India female",
+    "en-US-GuyNeural": "Guy — English male",
+    "en-US-AriaNeural": "Aria — English female",
 }
 
 
@@ -1015,17 +1015,33 @@ def create_tts():
     speed = min(1.2, max(0.8, speed))
     rate_pct = round((speed - 1.0) * 100)
     rate = f"{rate_pct:+d}%"
+    is_bangla = voice.startswith(("bn-BD-", "bn-IN-"))
+    pitch = "-8Hz" if is_bangla else "+0Hz"
     fd, path = tempfile.mkstemp(prefix="clipcut_tts_", suffix=".mp3")
     os.close(fd)
+    processed_path = path[:-4] + "_cinematic.mp3"
     try:
         import edge_tts
 
         async def generate():
-            communicate = edge_tts.Communicate(text, voice, rate=rate)
+            communicate = edge_tts.Communicate(text, voice, rate=rate, pitch=pitch)
             await communicate.save(path)
 
         asyncio.run(generate())
-        with open(path, "rb") as audio_file:
+        final_path = path
+        # Add a restrained cinematic tone to Bangla narration when FFmpeg is available.
+        if is_bangla and FFMPEG:
+            result = subprocess.run(
+                [FFMPEG, "-y", "-i", path, "-af",
+                 "bass=g=3:f=110,acompressor=threshold=0.08:ratio=2.2:attack=20:release=250",
+                 "-codec:a", "libmp3lame", "-b:a", "192k", processed_path],
+                capture_output=True, timeout=90
+            )
+            if result.returncode == 0 and os.path.isfile(processed_path) and os.path.getsize(processed_path) > 0:
+                final_path = processed_path
+            else:
+                app.logger.warning("Cinematic audio processing failed; returning the original neural voice.")
+        with open(final_path, "rb") as audio_file:
             audio = audio_file.read()
         if not audio:
             raise ValueError("The voice service returned an empty audio file.")
@@ -1039,10 +1055,11 @@ def create_tts():
         app.logger.exception("Text-to-voice generation failed")
         return jsonify(error="Voice generation failed. Please try again in a moment."), 502
     finally:
-        try:
-            os.remove(path)
-        except OSError:
-            pass
+        for temp_path in (path, processed_path):
+            try:
+                os.remove(temp_path)
+            except OSError:
+                pass
 
 
 def janitor():
