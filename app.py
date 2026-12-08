@@ -1424,7 +1424,7 @@ def agnes_make_script(topic, facts, language, style):
         'Required schema: {"title":"short title","narration":"voiceover text","scenes":["scene 1 prompt","scene 2 prompt","scene 3 prompt","scene 4 prompt"]}. '
         "The scenes array MUST contain exactly 4 non-empty strings. "
         "Narration must be 35-48 words, suitable for about 20 seconds of voiceover. "
-        "Each scene must be a standalone cinematic video-generation prompt, visually specific, with camera movement, lighting and action. "
+        "Each scene must be a concise standalone cinematic video prompt (maximum about 35 words), including one clear action and camera movement. "
         "Keep the same subject and visual style across all four scenes. Do not add on-screen text, logos, or subtitles. "
         "Narration language: " + language + ". Style: " + style + ". "
         "FACTUAL ACCURACY: use only facts in the user-provided facts field. Do not invent scores, dates, players, statistics, quotes, events or claims. "
@@ -1438,7 +1438,7 @@ def agnes_make_script(topic, facts, language, style):
         if attempt:
             prompt += (
                 "\n\nRETRY: Your previous response did not match the required schema. "
-                "Return a compact valid JSON object only. Ensure exactly four scene strings and a non-empty narration."
+                "Return a very compact valid JSON object only. Keep each scene under 25 words, narration 35-48 words, and include exactly four scene strings."
             )
         response = requests.post(
             f"{agnes_base()}/chat/completions", headers=agnes_headers(),
@@ -1446,7 +1446,7 @@ def agnes_make_script(topic, facts, language, style):
                   "messages": [
                       {"role": "system", "content": "You are a reliable documentary writer. Output one valid JSON object only. Never use markdown fences."},
                       {"role": "user", "content": prompt}],
-                  "temperature": 0.2, "max_tokens": 2400},
+                  "temperature": 0.2, "max_tokens": 4000, "response_format": {"type": "json_object"}},
             timeout=(20, 120),
         )
         if response.status_code >= 400:
@@ -1459,7 +1459,11 @@ def agnes_make_script(topic, facts, language, style):
 
         try:
             payload = response.json()
-            content = payload["choices"][0]["message"]["content"]
+            choice = payload["choices"][0]
+            finish_reason = choice.get("finish_reason")
+            content = choice["message"].get("content")
+            if finish_reason == "length":
+                raise ValueError("Agnes output was truncated at the token limit.")
             if isinstance(content, list):
                 content = "".join(
                     str(item.get("text") or item.get("content") or "")
@@ -1513,7 +1517,7 @@ def agnes_make_script(topic, facts, language, style):
             return {"title": title or topic, "narration": narration, "scenes": clean_scenes}
         except (ValueError, KeyError, TypeError, IndexError) as exc:
             last_problem = str(exc)[:180]
-            app.logger.warning("Agnes script plan attempt %s failed validation: %s", attempt + 1, last_problem)
+            app.logger.warning("Agnes script plan attempt %s failed validation: %s (finish_reason=%s)", attempt + 1, last_problem, locals().get("finish_reason", "unknown"))
 
     raise ValueError(
         "AI Script ঠিক ফরম্যাটে তৈরি করতে পারেনি। আবার চেষ্টা করো। "
