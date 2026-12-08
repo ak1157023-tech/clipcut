@@ -986,14 +986,11 @@ def create_text():
 
 
 
-# ---------- AI Text to Voice (Edge neural voices; no API key required) ----------
+# ---------- AI Text to Voice (Sonex Labs) ----------
 TTS_VOICES = {
-    "bn-BD-PradeepNeural": "Pradeep — Bangladesh male",
-    "bn-BD-NabanitaNeural": "Nabanita — Bangladesh female",
-    "bn-IN-BashkarNeural": "Bashkar — India male",
-    "bn-IN-TanishaaNeural": "Tanishaa — India female",
-    "en-US-GuyNeural": "Guy — English male",
-    "en-US-AriaNeural": "Aria — English female",
+    "itno7tbter": "Sonex Labs — Voice 1",
+    "968giueiul": "Sonex Labs — Voice 2",
+    "4w1m9lj090": "Sonex Labs — Voice 3",
 }
 
 
@@ -1007,65 +1004,54 @@ def create_tts():
     if len(text) > 5000:
         return jsonify(error="Text is too long. Maximum 5,000 characters per generation."), 400
     if voice not in TTS_VOICES:
-        return jsonify(error="Please choose one of the available voices."), 400
+        return jsonify(error="Please choose one of the three Sonex Labs voices."), 400
+
+    api_key = os.environ.get("SONEX_API_KEY", "").strip()
+    if not api_key:
+        return jsonify(error="Sonex Labs is not connected yet. Add SONEX_API_KEY in Render Environment Variables."), 503
+
     try:
         speed = float(body.get("speed", 1.0))
     except (TypeError, ValueError):
         speed = 1.0
     speed = min(1.2, max(0.8, speed))
-    is_bangla = voice.startswith(("bn-BD-", "bn-IN-"))
-    # Documentary narration: a slightly calmer pace and lower register for male Bangla voices.
-    is_bangla_male = voice in ("bn-BD-PradeepNeural", "bn-IN-BashkarNeural")
-    rate_pct = round((speed - 1.0) * 100) - (4 if is_bangla_male else 0)
-    rate = f"{rate_pct:+d}%"
-    pitch = "-10Hz" if is_bangla_male else ("+0Hz" if is_bangla else "+0Hz")
-    fd, path = tempfile.mkstemp(prefix="clipcut_tts_", suffix=".mp3")
-    os.close(fd)
-    processed_path = path[:-4] + "_cinematic.mp3"
+
     try:
-        import edge_tts
-
-        async def generate():
-            communicate = edge_tts.Communicate(text, voice, rate=rate, pitch=pitch)
-            await communicate.save(path)
-
-        asyncio.run(generate())
-        final_path = path
-        # Gentle broadcast-style mastering for male Bangla documentary narration.
-        # This improves balance and loudness; it does not turn a synthetic voice into a human recording.
-        if is_bangla_male and FFMPEG:
-            result = subprocess.run(
-                [FFMPEG, "-y", "-i", path, "-af",
-                 "highpass=f=75,lowpass=f=11500,equalizer=f=120:t=q:w=0.9:g=1.8,"
-                 "equalizer=f=2800:t=q:w=1:g=1.2,"
-                 "acompressor=threshold=0.12:ratio=2:attack=18:release=220:makeup=1.5,"
-                 "loudnorm=I=-16:TP=-1.5:LRA=7",
-                 "-codec:a", "libmp3lame", "-b:a", "192k", processed_path],
-                capture_output=True, timeout=90
-            )
-            if result.returncode == 0 and os.path.isfile(processed_path) and os.path.getsize(processed_path) > 0:
-                final_path = processed_path
-            else:
-                app.logger.warning("Cinematic audio processing failed; returning the original neural voice.")
-        with open(final_path, "rb") as audio_file:
-            audio = audio_file.read()
+        result = requests.post(
+            "https://api.sonexlabs.com/v1/speech",
+            headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+            json={"text": text, "voice_id": voice, "language": "auto",
+                  "speed": speed, "output_format": "mp3", "sample_rate": 24000},
+            timeout=(10, 120),
+        )
+        if result.status_code == 401:
+            return jsonify(error="Sonex Labs API key is invalid. Check SONEX_API_KEY in Render."), 502
+        if result.status_code == 402:
+            return jsonify(error="Sonex Labs balance/credits are insufficient. Please check your Sonex account."), 402
+        if result.status_code == 429:
+            return jsonify(error="Sonex Labs is receiving too many requests. Please wait a moment and try again."), 429
+        if result.status_code >= 400:
+            app.logger.warning("Sonex Labs TTS returned HTTP %s: %s", result.status_code, result.text[:300])
+            return jsonify(error="Sonex Labs could not generate this voice. Please try again."), 502
+        if result.headers.get("X-Voice-Fallback", "").lower() == "true":
+            app.logger.error("Sonex Labs did not recognize requested voice ID %s: %s",
+                             voice, result.headers.get("X-Voice-Fallback-Reason", "unknown reason"))
+            return jsonify(error="Sonex Labs did not recognize this Voice ID. Check the ID in your Sonex dashboard."), 502
+        audio = result.content
         if not audio:
-            raise ValueError("The voice service returned an empty audio file.")
+            return jsonify(error="Sonex Labs returned an empty audio file."), 502
         return Response(
             audio,
             mimetype="audio/mpeg",
-            headers={"Content-Disposition": 'attachment; filename="clipcut-voice.mp3"',
+            headers={"Content-Disposition": 'attachment; filename="clipcut-sonex-voice.mp3"',
                      "Cache-Control": "no-store"}
         )
-    except Exception:
-        app.logger.exception("Text-to-voice generation failed")
-        return jsonify(error="Voice generation failed. Please try again in a moment."), 502
-    finally:
-        for temp_path in (path, processed_path):
-            try:
-                os.remove(temp_path)
-            except OSError:
-                pass
+    except requests.Timeout:
+        app.logger.warning("Sonex Labs TTS request timed out")
+        return jsonify(error="Sonex Labs took too long to respond. Please try again."), 504
+    except requests.RequestException:
+        app.logger.exception("Could not connect to Sonex Labs")
+        return jsonify(error="Could not connect to Sonex Labs. Please try again."), 502
 
 
 def janitor():
