@@ -93,12 +93,21 @@ h1 span{
 }
 .hero-logo svg{width:52px;height:52px}
 
-/* Home screen: show only the Clipcut logo */
-#home .tool-groups{display:none!important}
-/* Keep the Welcome heading visible on Home */
+/* Home dashboard: welcome header and four studio cards */
+#home .hero-brand{margin:0 auto 30px;min-height:0}
+#home .hero-logo{margin-bottom:14px}
 #home h1{display:block!important}
-#home .hero-brand{margin:0 auto;min-height:calc(100vh - 100px)}
-#home .hero-logo{margin-bottom:0}
+.home-categories{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;max-width:920px;margin:0 auto 28px}
+.category-card{position:relative;display:flex;align-items:center;gap:16px;min-height:142px;padding:24px 22px;border:1.5px solid var(--line);border-radius:24px;background:linear-gradient(145deg,rgba(255,255,255,.13),rgba(26,19,58,.68));backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);box-shadow:var(--glass-shadow);color:var(--ink);text-decoration:none;transition:transform .22s ease,border-color .22s ease,box-shadow .22s ease}
+.category-card:hover,.category-card:focus-visible{transform:translateY(-4px);border-color:rgba(255,138,80,.72);box-shadow:0 22px 46px rgba(10,7,28,.48),0 0 22px rgba(255,34,144,.2);outline:none}
+.category-number{display:grid;place-items:center;flex:none;width:48px;height:48px;border-radius:15px;background:var(--g-violet);color:white;font-weight:800;font-size:.9rem;box-shadow:0 8px 20px rgba(157,92,255,.3)}
+.category-copy{display:flex;flex-direction:column;gap:7px;min-width:0;flex:1}
+.category-copy b{font-size:1.06rem;line-height:1.3}
+.category-copy small{color:var(--mut);font-size:.78rem;line-height:1.5}
+.category-arrow{font-size:1.55rem;color:#FF8A50;transition:transform .2s}
+.category-card:hover .category-arrow{transform:translateX(5px)}
+.category-intro{text-align:center;color:var(--mut);margin:-12px auto 26px;max-width:620px}
+@media(max-width:680px){.home-categories{grid-template-columns:1fr;gap:12px}.category-card{min-height:112px;padding:18px}.category-copy b{font-size:.98rem}}
 
 /* Search & Upload Bar */
 .search{
@@ -929,50 +938,79 @@ main .sub,main .section-description,main .section-desc,main .title-description{d
   <div class="hero-brand">
     <div class="hero-logo" aria-hidden="true">
       <svg viewBox="0 0 32 32">
-        <defs>
-          <linearGradient id="clipcutNeon" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="#FF2290"/>
-            <stop offset="100%" stop-color="#FF8A50"/>
-          </linearGradient>
-        </defs>
+        <defs><linearGradient id="clipcutNeon" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#FF2290"/><stop offset="100%" stop-color="#FF8A50"/></linearGradient></defs>
         <path d="M24.43 8.93A11 11 0 1 0 24.43 23.07" fill="none" stroke="url(#clipcutNeon)" stroke-width="3.2" stroke-linecap="round"/>
         <path d="M13 11.5 21.5 16 13 20.5z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="1.6" stroke-linejoin="round"/>
       </svg>
     </div>
     <h1>Welcome to <span>Clipcut</span></h1>
   </div>
-  <div class="tool-groups">
-    <section class="tool-group" aria-labelledby="group-video-title">
-      <h2 class="tool-group-title" id="group-video-title"><span class="group-icon">01</span> Video Studio</h2>
-      <div class="hub">
+  <div class="home-categories" aria-label="Clipcut studios">
+    <a class="category-card category-1" href="#video-studio">
+      <span class="category-number">01</span>
+      <span class="category-copy"><b>Video Studio</b><small>Download videos, export projects and create clips</small></span>
+      <span class="category-arrow" aria-hidden="true">&rarr;</span>
+    </a>
+    <a class="category-card category-2" href="#text-studio">
+      <span class="category-number">02</span>
+      <span class="category-copy"><b>Text Creation Studio</b><small>Add text and turn text into natural voice</small></span>
+      <span class="category-arrow" aria-hidden="true">&rarr;</span>
+    </a>
+    <a class="category-card category-3" href="#ai-shorts-studio">
+      <span class="category-number">03</span>
+      <span class="category-copy"><b>AI Shorts Studio</b><small>Find the best moments and create AI shorts</small></span>
+      <span class="category-arrow" aria-hidden="true">&rarr;</span>
+    </a>
+    <a class="category-card category-4" href="#media-editing-tools">
+      <span class="category-number">04</span>
+      <span class="category-copy"><b>Media Editing Tools</b><small>Remove watermarks and photo or video backgrounds</small></span>
+      <span class="category-arrow" aria-hidden="true">&rarr;</span>
+    </a>
+  </div>
+</section>
+
+<section id="video-studio" hidden>
+  <a class="back" href="#">&lsaquo; Home</a>
+  <h1>Video Studio</h1>
+  <p class="category-intro">Download videos, export projects and create clips</p>
+  <div class="hub">
         <a class="tool" href="#downloader"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg></span><b>URL Downloader</b><i class="go-ar">Open &rarr;</i></a>
         <a class="tool" href="#export"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/></svg></span><b>Export</b><i class="go-ar">Open &rarr;</i></a>
         <a class="tool" href="#clip"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/></svg></span><b>Clip</b><i class="go-ar">Open &rarr;</i></a>
       </div>
-    </section>
-    <section class="tool-group" aria-labelledby="group-text-title">
-      <h2 class="tool-group-title" id="group-text-title"><span class="group-icon">02</span> Text</h2>
-      <div class="hub">
+</section>
+
+<section id="text-studio" hidden>
+  <a class="back" href="#">&lsaquo; Home</a>
+  <h1>Text Creation Studio</h1>
+  <p class="category-intro">Add text and turn text into natural voice</p>
+  <div class="hub">
         <a class="tool" href="#text"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7V5h16v2M9 20h6M12 5v15"/></svg></span><b>Text</b><i class="go-ar">Open &rarr;</i></a>
         <a class="tool" href="#tts"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M7 8v8M17 8v8M3 10v4M21 10v4"/></svg></span><b>Text to Voice</b><i class="go-ar">Open &rarr;</i></a>
       </div>
-    </section>
-    <section class="tool-group" aria-labelledby="group-shorts-title">
-      <h2 class="tool-group-title" id="group-shorts-title"><span class="group-icon">03</span> AI Shorts Studio</h2>
-      <div class="hub">
+</section>
+
+<section id="ai-shorts-studio" hidden>
+  <a class="back" href="#">&lsaquo; Home</a>
+  <h1>AI Shorts Studio</h1>
+  <p class="category-intro">Find the best moments and create AI shorts</p>
+  <div class="hub">
         <a class="tool pk" href="#shorts"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg></span><b>Best Shorts AI</b><i class="go-ar">Open &rarr;</i></a>
       </div>
-    </section>
-    <section class="tool-group" aria-labelledby="group-media-title">
-      <h2 class="tool-group-title" id="group-media-title"><span class="group-icon">04</span> Media Editing Tools</h2>
-      <div class="hub">
+</section>
+
+<section id="media-editing-tools" hidden>
+  <a class="back" href="#">&lsaquo; Home</a>
+  <h1>Media Editing Tools</h1>
+  <p class="category-intro">Remove watermarks and photo or video backgrounds</p>
+  <div class="hub">
         <a class="tool" href="#wmremover"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3s6 6.2 6 10.5a6 6 0 0 1-12 0C6 9.2 12 3 12 3z"/><path d="M4 4l16 16"/></svg></span><b>Watermark Remover</b><i class="go-ar">Open &rarr;</i></a>
         <a class="tool" href="#bgphoto"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg></span><b>Photo BG Remover</b><i class="go-ar">Open &rarr;</i></a>
         <a class="tool" href="#bgvideo"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="13" height="14" rx="2"/><path d="m16 10 5-3v10l-5-3z"/></svg></span><b>Video BG Remover</b><i class="go-ar">Open &rarr;</i></a>
       </div>
-    </section>
-  </div>
 </section>
+
+
 
 
 <section id="downloader" hidden>
@@ -1273,7 +1311,7 @@ main .sub,main .section-description,main .section-desc,main .title-description{d
   <div class="hist" id="hist"></div>
 </section>
 
-<div class="pager" role="navigation" aria-label="Slides"><button id="pgPrev" type="button" aria-label="Previous slide">&#8249;</button><span class="dots"><button class="dot" type="button" aria-label="Home" title="Home"></button><button class="dot" type="button" aria-label="URL Downloader" title="URL Downloader"></button><button class="dot" type="button" aria-label="Export" title="Export"></button><button class="dot" type="button" aria-label="Clip" title="Clip"></button><button class="dot" type="button" aria-label="Text" title="Text"></button><button class="dot" type="button" aria-label="Text to Voice" title="Text to Voice"></button><button class="dot" type="button" aria-label="Best Shorts" title="Best Shorts"></button><button class="dot" type="button" aria-label="Watermark Remover" title="Watermark Remover"></button><button class="dot" type="button" aria-label="Photo Background Remover" title="Photo Background Remover"></button><button class="dot" type="button" aria-label="Video Background Remover" title="Video Background Remover"></button><button class="dot" type="button" aria-label="Download History" title="Download History"></button></span><button id="pgNext" type="button" aria-label="Next slide">&#8250;</button></div>
+<div class="pager" role="navigation" aria-label="Slides"><button id="pgPrev" type="button" aria-label="Previous slide">&#8249;</button><span class="dots" id="slideDots"></span><button id="pgNext" type="button" aria-label="Next slide">&#8250;</button></div>
 </main>
 
 <script>
@@ -1285,12 +1323,12 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function api(p,o){const r=await fetch(p,o);if(!r.ok){let m="Request failed.";try{m=(await r.json()).error||m}catch{}throw new Error(m)}return r}
 
 /* navigation */
-const SLIDES=["home","downloader","export","clip","text","tts","shorts","wmremover","bgphoto","bgvideo","history"],SLIDE_NAMES={home:"Home",downloader:"URL Downloader",export:"Export",clip:"Clip",text:"Text",tts:"Text to Voice",shorts:"Best Shorts",wmremover:"Watermark Remover",bgphoto:"Photo Background Remover",bgvideo:"Video Background Remover",history:"Download History"};
+const SLIDES=["home","video-studio","text-studio","ai-shorts-studio","media-editing-tools","downloader","export","clip","text","tts","shorts","wmremover","bgphoto","bgvideo","history"],SLIDE_NAMES={home:"Home","video-studio":"Video Studio","text-studio":"Text Creation Studio","ai-shorts-studio":"AI Shorts Studio","media-editing-tools":"Media Editing Tools",downloader:"URL Downloader",export:"Export",clip:"Clip",text:"Text",tts:"Text to Voice",shorts:"Best Shorts",wmremover:"Watermark Remover",bgphoto:"Photo Background Remover",bgvideo:"Video Background Remover",history:"Download History"};
 let slideNow=-1;
 function route(){const v=SLIDES.includes(location.hash.slice(1))?location.hash.slice(1):"home",i=SLIDES.indexOf(v),dir=slideNow<0||i===slideNow?"":(i>slideNow?"slide-r":"slide-l");
  SLIDES.forEach(x=>$("#"+x).hidden=x!==v);
  document.querySelectorAll("#sideNav button[data-v]").forEach(b=>b.classList.toggle("on",b.dataset.v===v));
- const groupMap={downloader:"video",export:"video",clip:"video",text:"text",tts:"text",shorts:"shorts",wmremover:"media",bgphoto:"media",bgvideo:"media"};
+ const groupMap={"video-studio":"video","text-studio":"text","ai-shorts-studio":"shorts","media-editing-tools":"media",downloader:"video",export:"video",clip:"video",text:"text",tts:"text",shorts:"shorts",wmremover:"media",bgphoto:"media",bgvideo:"media"};
  const activeGroup=groupMap[v]||"";
  document.querySelectorAll("#sideNav [data-group]").forEach(g=>{const active=g.dataset.group===activeGroup;g.querySelector(".nav-folder").classList.toggle("on",active);if(active){g.querySelector(".nav-children").hidden=false;g.querySelector(".nav-folder").setAttribute("aria-expanded","true")}});
  document.querySelectorAll("#sideNav .nav-children button").forEach(b=>b.classList.toggle("on",b.dataset.v===v));
@@ -1301,6 +1339,7 @@ function route(){const v=SLIDES.includes(location.hash.slice(1))?location.hash.s
  document.querySelectorAll(".pager .dot").forEach((d,k)=>{d.classList.toggle("on",k===i);d.setAttribute("aria-current",k===i?"true":"false")});
  $("#pgPrev").disabled=i===0;$("#pgNext").disabled=i===SLIDES.length-1}
 function goSlide(d){const i=Math.min(SLIDES.length-1,Math.max(0,SLIDES.indexOf(location.hash.slice(1)>""&&SLIDES.includes(location.hash.slice(1))?location.hash.slice(1):"home")+d));location.hash=SLIDES[i]==="home"?"":SLIDES[i]}
+$("#slideDots").innerHTML=SLIDES.map(id=>`<button class="dot" type="button" aria-label="${SLIDE_NAMES[id]}" title="${SLIDE_NAMES[id]}"></button>`).join("");
 $("#pgPrev").onclick=()=>goSlide(-1);$("#pgNext").onclick=()=>goSlide(1);
 document.querySelectorAll(".pager .dot").forEach((d,k)=>d.onclick=()=>{location.hash=SLIDES[k]==="home"?"":SLIDES[k]});
 let swX=0,swY=0,swOk=false;
