@@ -886,6 +886,20 @@ main .sub,main .section-description,main .section-desc,main .title-description{d
 .bgcredits{border:1px solid rgba(255,138,80,.35);border-radius:12px;padding:10px 12px;color:var(--mut);font-size:.8rem;margin:10px 0 14px}
 @media(max-width:760px){.bgremove-grid{grid-template-columns:1fr}}
 
+
+/* ===== AI Studio Image Generate ===== */
+.ai-generate-grid{align-items:stretch}
+.ai-prompt{display:block;width:100%;min-height:132px;margin:8px 0 12px;resize:vertical;line-height:1.55}
+.ai-upload-preview{margin:10px 0 14px;padding:8px;border:1px solid var(--line);border-radius:14px;text-align:center}
+.ai-upload-preview img{max-width:100%;max-height:180px;object-fit:contain;border-radius:10px}
+.ai-free-note{margin:10px 0 14px;padding:11px 13px;border:1px solid rgba(54,226,180,.35);border-radius:12px;background:rgba(54,226,180,.08);color:var(--mut);font-size:.8rem;line-height:1.55}
+.ai-results{display:grid;grid-template-columns:1fr;gap:14px}
+.ai-result{min-width:0;padding:10px;border:1px solid var(--line-soft);border-radius:16px;background:var(--panel-strong)}
+.ai-result img{display:block;width:100%;max-height:460px;object-fit:contain;border-radius:10px;background:#0D0922}
+.ai-result .btn{display:block;text-align:center;text-decoration:none;margin-top:10px}
+.ai-empty{min-height:180px;display:grid;place-items:center;text-align:center;padding:20px;color:var(--mut);border:1px dashed var(--line);border-radius:16px}
+@media(max-width:760px){.ai-results{grid-template-columns:1fr}}
+
 </style>
 </head>
 <body>
@@ -941,9 +955,9 @@ main .sub,main .section-description,main .section-desc,main .title-description{d
       <span class="category-copy"><b>Text Creation Studio</b></span>
       <span class="category-arrow" aria-hidden="true">&rarr;</span>
     </a>
-    <a class="category-card category-3" href="#ai-shorts-studio">
+    <a class="category-card category-3" href="#ai-studio">
       <span class="category-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m12 2 2.2 6.3L20 11l-5.8 2.2L12 20l-2.2-6.8L4 11l5.8-2.7z"/><path d="m19 16 .9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9z"/></svg></span>
-      <span class="category-copy"><b>AI Shorts Studio</b></span>
+      <span class="category-copy"><b>AI Studio</b></span>
       <span class="category-arrow" aria-hidden="true">&rarr;</span>
     </a>
     <a class="category-card category-4" href="#media-editing-tools">
@@ -973,12 +987,44 @@ main .sub,main .section-description,main .section-desc,main .title-description{d
       </div>
 </section>
 
-<section id="ai-shorts-studio" hidden>
-  <h1>AI Shorts Studio</h1>
+<section id="ai-studio" hidden>
+  <h1>AI <span>Studio</span></h1>
   <p class="category-intro">Find the best moments and create AI shorts</p>
   <div class="hub">
         <a class="tool pk" href="#shorts"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg></span><b>Best Shorts AI</b><i class="go-ar">Open &rarr;</i></a>
       </div>
+</section>
+
+
+<section id="image-generate" hidden>
+  <h1><span>Image Generate</span></h1>
+  <p class="category-intro">Upload a photo to edit it, or write a prompt to create a new image. বাংলা বা English—দুইভাবেই লিখতে পারবে।</p>
+  <div class="bgremove-grid ai-generate-grid">
+    <div class="bgremove-card">
+      <h2>Create or Edit Image</h2>
+      <p>ছবি আপলোড করা optional। ছবি না দিলেও Prompt দিয়ে নতুন ছবি তৈরি হবে।</p>
+      <label class="bgdrop" for="aiImageFile"><span><b>Choose an image (optional)</b>JPG, PNG or WEBP · Max 10 MB</span></label>
+      <input id="aiImageFile" type="file" accept="image/jpeg,image/png,image/webp">
+      <div class="ai-upload-preview" id="aiUploadPreview" hidden></div>
+      <label class="tts-field" for="aiPrompt">তোমার নির্দেশ / Your prompt</label>
+      <textarea class="field ai-prompt" id="aiPrompt" maxlength="1500" placeholder="উদাহরণ: এই ছবির ব্যাকগ্রাউন্ড বদলে একটি সুন্দর সবুজ বাগান করে দাও। অথবা: একটি সুন্দর cinematic sunset landscape তৈরি করো।"></textarea>
+      <label class="tts-field" for="aiRatio">Image ratio</label>
+      <select class="field" id="aiRatio">
+        <option value="1:1">Square (1:1)</option>
+        <option value="16:9">Landscape (16:9)</option>
+        <option value="9:16">Portrait (9:16)</option>
+        <option value="4:5">Portrait (4:5)</option>
+      </select>
+      <div class="ai-free-note">প্রতি বার ২টি ছবি তৈরি হবে। Cloudflare Free quota ব্যবহার হবে; quota শেষ হলে Generate বন্ধ থাকবে।</div>
+      <button class="btn pri go" id="aiGenerate" type="button">GENERATE 2 IMAGES</button>
+      <div class="bgstatus" id="aiStatus" role="status" aria-live="polite"></div>
+    </div>
+    <div class="bgremove-card">
+      <h2>Generated Images</h2>
+      <p>তোমার তৈরি দুটি ছবি এখানে দেখা যাবে। পছন্দের ছবিটি Download করতে পারবে।</p>
+      <div class="ai-results" id="aiResults"><div class="ai-empty">Your generated images will appear here.</div></div>
+    </div>
+  </div>
 </section>
 
 <section id="media-editing-tools" hidden>
@@ -1304,12 +1350,12 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function api(p,o){const r=await fetch(p,o);if(!r.ok){let m="Request failed.";try{m=(await r.json()).error||m}catch{}throw new Error(m)}return r}
 
 /* navigation */
-const SLIDES=["home","video-studio","text-studio","ai-shorts-studio","media-editing-tools","downloader","export","clip","text","tts","shorts","wmremover","bgphoto","bgvideo","history"],SLIDE_NAMES={home:"Home","video-studio":"Video Studio","text-studio":"Text Creation Studio","ai-shorts-studio":"AI Shorts Studio","media-editing-tools":"Media Editing Tools",downloader:"URL Downloader",export:"Export",clip:"Clip",text:"Text",tts:"Text to Voice",shorts:"Best Shorts",wmremover:"Watermark Remover",bgphoto:"Photo Background Remover",bgvideo:"Video Background Remover",history:"Download History"};
+const SLIDES=["home","video-studio","text-studio","ai-studio","media-editing-tools","downloader","export","clip","text","tts","shorts","wmremover","bgphoto","bgvideo","history"],SLIDE_NAMES={home:"Home","video-studio":"Video Studio","text-studio":"Text Creation Studio","ai-studio":"AI Studio","media-editing-tools":"Media Editing Tools",downloader:"URL Downloader",export:"Export",clip:"Clip",text:"Text",tts:"Text to Voice",shorts:"Best Shorts",wmremover:"Watermark Remover",bgphoto:"Photo Background Remover",bgvideo:"Video Background Remover",history:"Download History"};
 let slideNow=-1;
 function route(){const v=SLIDES.includes(location.hash.slice(1))?location.hash.slice(1):"home",i=SLIDES.indexOf(v),dir=slideNow<0||i===slideNow?"":(i>slideNow?"slide-r":"slide-l");
  SLIDES.forEach(x=>$("#"+x).hidden=x!==v);
  document.querySelectorAll("#sideNav button[data-v]").forEach(b=>b.classList.toggle("on",b.dataset.v===v));
- const groupMap={"video-studio":"video","text-studio":"text","ai-shorts-studio":"shorts","media-editing-tools":"media",downloader:"video",export:"video",clip:"video",text:"text",tts:"text",shorts:"shorts",wmremover:"media",bgphoto:"media",bgvideo:"media"};
+ const groupMap={"video-studio":"video","text-studio":"text","ai-studio":"shorts","media-editing-tools":"media",downloader:"video",export:"video",clip:"video",text:"text",tts:"text",shorts:"shorts",wmremover:"media",bgphoto:"media",bgvideo:"media"};
  const activeGroup=groupMap[v]||"";
  document.querySelectorAll("#sideNav [data-group]").forEach(g=>{const active=g.dataset.group===activeGroup;g.querySelector(".nav-folder").classList.toggle("on",active);if(active){g.querySelector(".nav-children").hidden=false;g.querySelector(".nav-folder").setAttribute("aria-expanded","true")}});
  document.querySelectorAll("#sideNav .nav-children button").forEach(b=>b.classList.toggle("on",b.dataset.v===v));
@@ -2206,6 +2252,46 @@ async function ttsMake(preview=false){
 }
 $("#ttsGenerate").addEventListener("click",()=>ttsMake(false));
 $("#ttsPreview").addEventListener("click",()=>ttsMake(true));
+
+
+/* ===== AI Studio: Image Generate ===== */
+let aiUploadPreviewUrl="";
+function aiStatus(message,isError=false){
+  const el=$("#aiStatus");el.textContent=message||"";el.style.color=isError?"#FF7B95":"";
+}
+$("#aiImageFile").addEventListener("change",()=>{
+  const file=$("#aiImageFile").files[0],box=$("#aiUploadPreview");
+  if(aiUploadPreviewUrl){URL.revokeObjectURL(aiUploadPreviewUrl);aiUploadPreviewUrl=""}
+  box.replaceChildren();box.hidden=!file;
+  if(!file)return;
+  if(file.size>10*1024*1024){$("#aiImageFile").value="";box.hidden=true;return aiStatus("ছবির সাইজ ১০ MB-এর কম হতে হবে।",true)}
+  aiUploadPreviewUrl=URL.createObjectURL(file);
+  const im=document.createElement("img");im.src=aiUploadPreviewUrl;im.alt="Selected image preview";box.append(im);
+  aiStatus("ছবি আপলোডের জন্য প্রস্তুত।");
+});
+$("#aiGenerate").addEventListener("click",async()=>{
+  const prompt=$("#aiPrompt").value.trim(),file=$("#aiImageFile").files[0],btn=$("#aiGenerate");
+  if(!prompt)return aiStatus("আগে বাংলায় বা English-এ কী করতে চাও লিখো।",true);
+  if(file&&file.size>10*1024*1024)return aiStatus("ছবির সাইজ ১০ MB-এর কম হতে হবে।",true);
+  const fd=new FormData();fd.append("prompt",prompt);fd.append("ratio",$("#aiRatio").value);if(file)fd.append("image",file);
+  btn.disabled=true;btn.textContent="GENERATING…";$("#aiResults").replaceChildren();
+  aiStatus("AI দুটি ছবি তৈরি করছে। একটু অপেক্ষা করো…");
+  try{
+    const res=await fetch("/api/image/generate",{method:"POST",body:fd});
+    let payload={};try{payload=await res.json()}catch{}
+    if(!res.ok)throw new Error(payload.error||"Image generation failed.");
+    if(!Array.isArray(payload.images)||payload.images.length!==2)throw new Error("AI did not return both images. Please try again.");
+    const results=$("#aiResults");
+    payload.images.forEach((src,index)=>{
+      const card=document.createElement("div");card.className="ai-result";
+      const im=document.createElement("img");im.src=src;im.alt="AI generated image "+(index+1);
+      const dl=document.createElement("a");dl.className="btn pri";dl.href=src;dl.download="clipcut-ai-image-"+(index+1)+".png";dl.textContent="Download Image "+(index+1);
+      card.append(im,dl);results.append(card);
+    });
+    aiStatus("দুটি ছবি তৈরি হয়েছে! পছন্দের ছবিটি Download করো।");
+  }catch(e){aiStatus(e.message||"ছবি তৈরি করা যায়নি। আবার চেষ্টা করো।",true)}
+  finally{btn.disabled=false;btn.textContent="GENERATE 2 IMAGES"}
+});
 
 route();
 </script>
