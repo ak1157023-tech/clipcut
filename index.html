@@ -2341,7 +2341,7 @@ $("#aiGenerate").addEventListener("click",async()=>{
     const res=await fetch("/api/image/generate",{method:"POST",body:fd});
     let payload={};try{payload=await res.json()}catch{}
     if(!res.ok)throw new Error(payload.error||"Image generation failed.");
-    if(!Array.isArray(payload.images)||payload.images.length!==2)throw new Error("AI did not return both images. Please try again.");
+    if(!Array.isArray(payload.images)||payload.images.length<1)throw new Error("AI কোনো ছবি ফেরত দেয়নি। একটু পরে আবার চেষ্টা করো.");
     const results=$("#aiResults");
     payload.images.forEach((src,index)=>{
       const card=document.createElement("div");card.className="ai-result";
@@ -2349,7 +2349,7 @@ $("#aiGenerate").addEventListener("click",async()=>{
       const dl=document.createElement("a");dl.className="btn pri";dl.href=src;dl.download="clipcut-ai-image-"+(index+1)+".png";dl.textContent="Download Image "+(index+1);
       card.append(im,dl);results.append(card);
     });
-    aiStatus("দুটি ছবি তৈরি হয়েছে! পছন্দের ছবিটি Download করো।");
+    aiStatus(payload.images.length===2?"দুটি ছবি তৈরি হয়েছে! পছন্দের ছবিটি Download করো।":"একটি ছবি তৈরি হয়েছে। AI এবার একটি ছবিই দিয়েছে—চাইলে আবার Generate করতে পারো।");
   }catch(e){aiStatus(e.message||"ছবি তৈরি করা যায়নি। আবার চেষ্টা করো।",true)}
   finally{btn.disabled=false;btn.textContent="GENERATE 2 IMAGES"}
 });
