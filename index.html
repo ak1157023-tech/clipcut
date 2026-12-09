@@ -907,18 +907,6 @@ main .sub,main .section-description,main .section-desc,main .title-description{d
 .ai-progress i{display:block;width:0;height:100%;background:linear-gradient(90deg,#28c9a4,#69dfbf);transition:width .3s}
 @media(max-width:760px){.ai-video-grid{grid-template-columns:1fr}}
 
-/* ===== AI Studio Image Generate ===== */
-.ai-generate-grid{align-items:stretch}
-.ai-prompt{display:block;width:100%;min-height:132px;margin:8px 0 12px;resize:vertical;line-height:1.55}
-.ai-upload-preview{margin:10px 0 14px;padding:8px;border:1px solid var(--line);border-radius:14px;text-align:center}
-.ai-upload-preview img{max-width:100%;max-height:180px;object-fit:contain;border-radius:10px}
-.ai-free-note{margin:10px 0 14px;padding:11px 13px;border:1px solid rgba(54,226,180,.35);border-radius:12px;background:rgba(54,226,180,.08);color:var(--mut);font-size:.8rem;line-height:1.55}
-.ai-results{display:grid;grid-template-columns:1fr;gap:14px}
-.ai-result{min-width:0;padding:10px;border:1px solid var(--line-soft);border-radius:16px;background:var(--panel-strong)}
-.ai-result img{display:block;width:100%;max-height:460px;object-fit:contain;border-radius:10px;background:#0D0922}
-.ai-result .btn{display:block;text-align:center;text-decoration:none;margin-top:10px}
-.ai-empty{min-height:180px;display:grid;place-items:center;text-align:center;padding:20px;color:var(--mut);border:1px dashed var(--line);border-radius:16px}
-@media(max-width:760px){.ai-results{grid-template-columns:1fr}}
 
 
 </style>
@@ -1014,48 +1002,11 @@ main .sub,main .section-description,main .section-desc,main .title-description{d
   <p class="category-intro">Create AI shorts and animate photos.</p>
   <div class="hub">
     <a class="tool pk" href="#shorts"><span class="ti">✦</span><b>Best Shorts AI</b><i class="go-ar">Open &rarr;</i></a>
-    <a class="tool" href="#image-generate"><span class="ti">▧</span><b>Image Generate</b><i class="go-ar">Open &rarr;</i></a>
     <a class="tool" href="#image-to-video"><span class="ti">▶</span><b>AI Image to Video</b><i class="go-ar">Open &rarr;</i></a>
   </div>
 </section>
 
 
-
-
-<section id="image-generate" hidden>
-  <h1><span>Image Generate</span></h1><div class="search feature-add-control"><button class="btn pri plus feature-plus" type="button" data-target="aiImageFile" aria-label="Add image">+</button><span class="hint">Tap + to add a Photo (optional)</span></div>
-  <p class="category-intro">Upload a photo to edit it, or write a prompt to create a new image. বাংলা বা English—দুইভাবেই লিখতে পারবে।</p>
-  <div class="bgremove-grid ai-generate-grid">
-    <div class="bgremove-card">
-      <h2>Create or Edit Image</h2>
-      <p>ছবি আপলোড করা optional। ছবি না দিলেও Prompt দিয়ে নতুন ছবি তৈরি হবে।</p>
-      <label class="bgdrop" for="aiImageFile"><span><b>Choose an image (optional)</b>JPG, PNG or WEBP · Max 10 MB</span></label>
-      <input id="aiImageFile" type="file" accept="image/jpeg,image/png,image/webp">
-      <div class="ai-upload-preview" id="aiUploadPreview" hidden></div>
-      <label class="chk" style="margin:8px 0 12px;display:flex;align-items:center;gap:9px">
-        <input id="aiPreserve" type="checkbox" checked>
-        <span><b>Keep uploaded outfit/product exactly</b><small style="display:block;color:var(--mut);font-weight:400">পাঞ্জাবি/পোশাকের ডিজাইন, রং, কলার, বোতাম, হাতা ও কাপড় অপরিবর্তিত রাখবে।</small></span>
-      </label>
-      <label class="tts-field" for="aiPrompt">তোমার নির্দেশ / Your prompt</label>
-      <textarea class="field ai-prompt" id="aiPrompt" maxlength="1500" placeholder="উদাহরণ: এই ছবির ব্যাকগ্রাউন্ড বদলে একটি সুন্দর সবুজ বাগান করে দাও। অথবা: একটি সুন্দর cinematic sunset landscape তৈরি করো।"></textarea>
-      <label class="tts-field" for="aiRatio">Image ratio</label>
-      <select class="field" id="aiRatio">
-        <option value="1:1">Square (1:1)</option>
-        <option value="16:9">Landscape (16:9)</option>
-        <option value="9:16">Portrait (9:16)</option>
-        <option value="3:4">Portrait (3:4)</option>
-      </select>
-      <div class="ai-free-note">প্রতি বার ২টি ছবি তৈরি হবে। Agnes-এর ফ্রি AI মডেল ব্যবহার হবে; সার্ভিসের সীমা শেষ হলে পরে আবার চেষ্টা করতে হবে।</div>
-      <button class="btn pri go" id="aiGenerate" type="button">GENERATE 2 IMAGES</button>
-      <div class="bgstatus" id="aiStatus" role="status" aria-live="polite"></div>
-    </div>
-    <div class="bgremove-card">
-      <h2>Generated Images</h2>
-      <p>তোমার তৈরি দুটি ছবি এখানে দেখা যাবে। পছন্দের ছবিটি Download করতে পারবে।</p>
-      <div class="ai-results" id="aiResults"><div class="ai-empty">Your generated images will appear here.</div></div>
-    </div>
-  </div>
-</section>
 
 
 <section id="image-to-video" hidden>
@@ -2313,46 +2264,6 @@ async function ttsMake(preview=false){
 }
 $("#ttsGenerate").addEventListener("click",()=>ttsMake(false));
 $("#ttsPreview").addEventListener("click",()=>ttsMake(true));
-
-
-/* ===== AI Studio: Image Generate ===== */
-let aiUploadPreviewUrl="";
-function aiStatus(message,isError=false){
-  const el=$("#aiStatus");el.textContent=message||"";el.style.color=isError?"#FF7B95":"";
-}
-$("#aiImageFile").addEventListener("change",()=>{
-  const file=$("#aiImageFile").files[0],box=$("#aiUploadPreview");
-  if(aiUploadPreviewUrl){URL.revokeObjectURL(aiUploadPreviewUrl);aiUploadPreviewUrl=""}
-  box.replaceChildren();box.hidden=!file;
-  if(!file)return;
-  if(file.size>10*1024*1024){$("#aiImageFile").value="";box.hidden=true;return aiStatus("ছবির সাইজ ১০ MB-এর কম হতে হবে।",true)}
-  aiUploadPreviewUrl=URL.createObjectURL(file);
-  const im=document.createElement("img");im.src=aiUploadPreviewUrl;im.alt="Selected image preview";box.append(im);
-  aiStatus("ছবি আপলোডের জন্য প্রস্তুত।");
-});
-$("#aiGenerate").addEventListener("click",async()=>{
-  const prompt=$("#aiPrompt").value.trim(),file=$("#aiImageFile").files[0],btn=$("#aiGenerate");
-  if(!prompt)return aiStatus("আগে বাংলায় বা English-এ কী করতে চাও লিখো।",true);
-  if(file&&file.size>10*1024*1024)return aiStatus("ছবির সাইজ ১০ MB-এর কম হতে হবে।",true);
-  const fd=new FormData();fd.append("prompt",prompt);fd.append("ratio",$("#aiRatio").value);fd.append("preserve_reference",$("#aiPreserve").checked?"true":"false");if(file)fd.append("image",file);
-  btn.disabled=true;btn.textContent="GENERATING…";$("#aiResults").replaceChildren();
-  aiStatus("AI দুটি ছবি তৈরি করছে। একটু অপেক্ষা করো…");
-  try{
-    const res=await fetch("/api/image/generate",{method:"POST",body:fd});
-    let payload={};try{payload=await res.json()}catch{}
-    if(!res.ok)throw new Error(payload.error||"Image generation failed.");
-    if(!Array.isArray(payload.images)||payload.images.length<1)throw new Error("AI কোনো ছবি ফেরত দেয়নি। একটু পরে আবার চেষ্টা করো.");
-    const results=$("#aiResults");
-    payload.images.forEach((src,index)=>{
-      const card=document.createElement("div");card.className="ai-result";
-      const im=document.createElement("img");im.src=src;im.alt="AI generated image "+(index+1);
-      const dl=document.createElement("a");dl.className="btn pri";dl.href=src;dl.download="clipcut-ai-image-"+(index+1)+".png";dl.textContent="Download Image "+(index+1);
-      card.append(im,dl);results.append(card);
-    });
-    aiStatus(payload.images.length===2?"দুটি ছবি তৈরি হয়েছে! পছন্দের ছবিটি Download করো।":"একটি ছবি তৈরি হয়েছে। AI এবার একটি ছবিই দিয়েছে—চাইলে আবার Generate করতে পারো।");
-  }catch(e){aiStatus(e.message||"ছবি তৈরি করা যায়নি। আবার চেষ্টা করো।",true)}
-  finally{btn.disabled=false;btn.textContent="GENERATE 2 IMAGES"}
-});
 
 
 /* ===== AI Video Studio: Image to Video + Script to Video ===== */
