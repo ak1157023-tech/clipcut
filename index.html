@@ -1341,7 +1341,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function api(p,o){const r=await fetch(p,o);if(!r.ok){let m="Request failed.";try{m=(await r.json()).error||m}catch{}throw new Error(m)}return r}
 
 /* navigation */
-const SLIDES=["home","video-studio","text-studio","ai-studio","image-generate","image-to-video","media-editing-tools","downloader","export","clip","text","tts","shorts","wmremover","bgphoto","bgvideo","history"],SLIDE_NAMES={home:"Home","video-studio":"Video Studio","text-studio":"Text Creation Studio","ai-studio":"AI Studio","image-generate":"Image Generate","image-to-video":"AI Image to Video","media-editing-tools":"Media Editing Tools",downloader:"URL Downloader",export:"Export",clip:"Clip",text:"Text",tts:"Text to Voice",shorts:"Best Shorts",wmremover:"Watermark Remover",bgphoto:"Photo Background Remover",bgvideo:"Video Background Remover",history:"Download History"};
+const SLIDES=["home","video-studio","text-studio","ai-studio","image-to-video","media-editing-tools","downloader","export","clip","text","tts","shorts","wmremover","bgphoto","history"],SLIDE_NAMES={home:"Home","video-studio":"Video Studio","text-studio":"Text Creation Studio","ai-studio":"AI Studio","image-to-video":"AI Image to Video","media-editing-tools":"Media Editing Tools",downloader:"URL Downloader",export:"Export",clip:"Clip",text:"Text",tts:"Text to Voice",shorts:"Best Shorts",wmremover:"Watermark Remover",bgphoto:"Photo Background Remover",history:"Download History"};
 let slideNow=-1;
 function route(){const v=SLIDES.includes(location.hash.slice(1))?location.hash.slice(1):"home",i=SLIDES.indexOf(v),dir=slideNow<0||i===slideNow?"":(i>slideNow?"slide-r":"slide-l");
  SLIDES.forEach(x=>$("#"+x).hidden=x!==v);
