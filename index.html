@@ -326,6 +326,12 @@ button:focus-visible,a:focus-visible{outline:2px solid #FF8A50;outline-offset:2p
 .menu button:hover{background:rgba(255,34,144,.22);color:#FFB6D9}
 .hint{flex:1;align-self:center;color:var(--mut);font-weight:500;padding:0 8px}
 
+
+/* Quick-add buttons for AI and background-removal tools */
+.feature-titlebar{display:flex;align-items:center;justify-content:center;gap:14px;margin:0 0 20px}
+.feature-titlebar h1{margin:0}
+.feature-plus{width:44px;height:44px;border-radius:14px;font-size:1.55rem}
+@media(max-width:520px){.feature-titlebar{gap:9px}.feature-titlebar h1{font-size:clamp(1.45rem,6vw,2rem)}.feature-plus{width:40px;height:40px}}
 /* Form Controls & Fields */
 .chk{display:flex;align-items:center;gap:10px;cursor:pointer;font-weight:600;color:var(--ink)}
 .chk input{width:20px;height:20px;accent-color:#FF3B7F}
@@ -1017,7 +1023,7 @@ main .sub,main .section-description,main .section-desc,main .title-description{d
 
 
 <section id="image-generate" hidden>
-  <h1><span>Image Generate</span></h1>
+  <div class="feature-titlebar"><button class="btn pri plus feature-plus" type="button" data-target="aiImageFile" aria-label="Add image">+</button><h1><span>Image Generate</span></h1></div>
   <p class="category-intro">Upload a photo to edit it, or write a prompt to create a new image. বাংলা বা English—দুইভাবেই লিখতে পারবে।</p>
   <div class="bgremove-grid ai-generate-grid">
     <div class="bgremove-card">
@@ -1053,7 +1059,7 @@ main .sub,main .section-description,main .section-desc,main .title-description{d
 
 
 <section id="image-to-video" hidden>
-  <h1>AI <span>Image to Video</span></h1>
+  <div class="feature-titlebar"><button class="btn pri plus feature-plus" type="button" data-target="i2vFile" aria-label="Add image">+</button><h1>AI <span>Image to Video</span></h1></div>
   <p class="category-intro">Upload one image and turn it into a short AI video with natural motion.</p>
   <div class="bgremove-grid ai-video-grid">
     <div class="bgremove-card">
@@ -1313,7 +1319,7 @@ main .sub,main .section-description,main .section-desc,main .title-description{d
 </section>
 
 <section id="bgphoto" hidden>
-  <h1>Photo <span>Background Remover</span></h1>
+  <div class="feature-titlebar"><button class="btn pri plus feature-plus" type="button" data-target="bgPhotoFile" aria-label="Add photo">+</button><h1>Photo <span>Background Remover</span></h1></div>
   <div class="bgremove-grid"><div class="bgremove-card">
     <h2>Upload Photo</h2><p>Remove the background and download a transparent PNG.</p>
     <label class="bgdrop" for="bgPhotoFile"><span><b>Choose an image</b>JPG, PNG, WEBP or GIF · Max 20 MB</span></label>
@@ -1330,7 +1336,7 @@ main .sub,main .section-description,main .section-desc,main .title-description{d
 </section>
 
 <section id="bgvideo" hidden>
-  <h1>Video <span>Background Remover</span></h1>
+  <div class="feature-titlebar"><button class="btn pri plus feature-plus" type="button" data-target="bgVideoFile" aria-label="Add video">+</button><h1>Video <span>Background Remover</span></h1></div>
   <div class="bgremove-grid"><div class="bgremove-card">
     <h2>Upload Video</h2><p>Remove the background from a video while keeping the main subject.</p>
     <label class="bgdrop" for="bgVideoFile"><span><b>Choose a video</b>MP4, MOV, WEBM, M4V or MKV · Max 100 MB · Max 5 minutes</span></label>
@@ -2388,6 +2394,9 @@ $("#i2vGenerate").addEventListener("click",async()=>{
 $("#i2vCancel").addEventListener("click",async()=>{if(i2vJobId)await fetch("/api/video/jobs/"+encodeURIComponent(i2vJobId),{method:"DELETE"}).catch(()=>{});setVideoStatus("i2vStatus","Cancel request sent.");$("#i2vCancel").hidden=true;$("#i2vGenerate").disabled=false});
 
 
+
+/* Quick-add shortcuts for the four tools */
+document.querySelectorAll(".feature-plus[data-target]").forEach(btn=>{btn.addEventListener("click",()=>{const input=document.getElementById(btn.dataset.target);if(input)input.click()})});
 route();
 </script>
 <script>if("serviceWorker"in navigator&&(location.protocol==="https:"||location.hostname==="localhost")){addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}))}</script>
