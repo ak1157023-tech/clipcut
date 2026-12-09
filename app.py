@@ -1077,9 +1077,6 @@ def ai_image_generate():
     if ratio not in AGNES_IMAGE_RATIOS:
         return jsonify(error="Choose a supported image ratio."), 400
 
-    mode = (request.form.get("mode") or "").strip().lower()
-    if mode not in ("", "product", "tryon", "poster"):
-        return jsonify(error="Unknown AI Picture tool."), 400
 
     def prepare_image(upload):
         if not upload or not upload.filename:
@@ -1107,22 +1104,8 @@ def ai_image_generate():
     upload2 = request.files.get("image2")
     image_data = None
     try:
-        first_image = prepare_image(upload)
-        if mode == "product" and first_image is None:
-            return jsonify(error="Product photo আপলোড করো।"), 400
-        if mode == "tryon":
-            second_image = prepare_image(upload2)
-            if first_image is None or second_image is None:
-                return jsonify(error="Garment এবং Model—দুটি ছবিই আপলোড করতে হবে।"), 400
-            # Put the garment and model references side by side for the image model.
-            canvas = Image.new("RGB", (1024, 512), (245, 245, 245))
-            for source, left in ((first_image, 0), (second_image, 512)):
-                source.thumbnail((480, 460))
-                canvas.paste(source, (left + (512-source.width)//2, (512-source.height)//2))
-            output = BytesIO()
-            canvas.save(output, format="PNG", optimize=True)
-            image_data = output.getvalue()
-        elif first_image is not None:
+        first_image = prepare_image(upload) 
+        if first_image is not None:
             output = BytesIO()
             first_image.save(output, format="PNG", optimize=True)
             image_data = output.getvalue()
@@ -1133,36 +1116,7 @@ def ai_image_generate():
 
     generation_prompt = prompt
     preserve_reference = request.form.get("preserve_reference", "true").strip().lower() not in ("0", "false", "off", "no")
-    if mode == "product":
-        generation_prompt = (
-            "Create a premium photorealistic ecommerce product photograph using the uploaded item as the exact reference. "
-            "Preserve the product's shape, colour, material, pattern, labels, proportions and visible details. Do not redesign or replace it. "
-            "Change only the scene, lighting and background. Clean studio lighting, realistic soft shadow, sharp focus. USER STYLE: "
-            + (prompt or "Minimal luxury studio background, elegant neutral styling.")
-        )
-    elif mode == "tryon":
-        generation_prompt = (
-            "VIRTUAL TRY-ON TASK. The input canvas has TWO side-by-side reference photos: LEFT is the exact garment; RIGHT is the model/person. "
-            "Create a photorealistic fashion photo of the SAME person from the right reference wearing the exact garment from the left reference. "
-            "Preserve the person's face, identity, hairstyle and body proportions. Preserve garment design, colour, fabric, pattern, embroidery, "
-            "collar, buttons, sleeves and visible details. Do not invent logos or redesign the outfit. Realistic fit and anatomy. USER REQUEST: "
-            + (prompt or "Front-facing standing pose, clean premium studio background.")
-        )
-    elif mode == "poster":
-        headline = (request.form.get("poster_headline") or "").strip()
-        subtext = (request.form.get("poster_subtext") or "").strip()
-        if not headline or len(headline) > 80 or len(subtext) > 140:
-            return jsonify(error="Main headline is required (maximum 80 characters); supporting text maximum is 140 characters."), 400
-        generation_prompt = (
-            "Create a visually rich, finished-looking professional advertising poster ARTWORK BACKGROUND ONLY, not a plain product photo. "
-            "ABSOLUTELY NO TEXT, NO LETTERS, NO NUMBERS, NO WORDS, NO TYPOGRAPHY, NO LOGOS, NO WATERMARKS. "
-            "Build a real premium graphic-design composition: dramatic but tasteful color palette, layered shapes, elegant geometric accents, "
-            "subtle gradients, editorial framing, decorative lines, depth, balanced negative space and polished commercial art direction. "
-            "The product or uploaded reference must be the hero subject, beautifully lit and integrated into the layout. "
-            "Reserve a clean but visually designed lower panel for exact headline text that the app will add later; do not make the whole image blank or white. "
-            "Avoid a basic centered cutout on a flat white background. DESIGN STYLE: " + prompt
-        )
-    elif image_data and preserve_reference:
+    if image_data and preserve_reference:
         generation_prompt = (
             "STRICT IMAGE-TO-IMAGE PRODUCT AND OUTFIT PRESERVATION. "
             "The uploaded image is the single source of truth and must be faithfully preserved. "
