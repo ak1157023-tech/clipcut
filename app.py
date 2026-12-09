@@ -447,7 +447,7 @@ def job_status(jid):
     j = JOBS.get(jid)
     if not j:
         return jsonify(error="Job not found."), 404
-    return jsonify(status=j["status"], pct=round(j["pct"], 1), error=j["error"], source=j["source"],
+    return jsonify(status=j["status"], pct=round(j["pct"], 1), phase=j.get("phase"), error=j["error"], source=j["source"],
                    files=[{"i": i, "name": f["name"], "size": f["size"], **{k: f[k] for k in ("start", "end", "score", "label", "thumb") if k in f}} for i, f in enumerate(j["files"])])
 
 
@@ -1291,16 +1291,42 @@ def ai_image_generate():
         result = response.json()
         items = result.get("data") or []
         images = []
+        if not isinstance(items, list):
+            items = []
+        # Some free-model responses return only one valid image, or return image URLs
+        # instead of base64. Keep every valid result rather than failing the whole request.
         for item in items[:2]:
+            if not isinstance(item, dict):
+                continue
             encoded = item.get("b64_json")
-            if not encoded:
-                raise ValueError("Agnes did not return a base64 image. Try again later.")
-            raw = base64.b64decode(encoded, validate=True)
+            raw = None
+            if encoded:
+                try:
+                    raw = base64.b64decode(encoded, validate=True)
+                except (ValueError, TypeError):
+                    raw = None
+            elif item.get("url"):
+                try:
+                    image_response = requests.get(item["url"], timeout=(15, 60), stream=True)
+                    image_response.raise_for_status()
+                    chunks, total = [], 0
+                    for chunk in image_response.iter_content(64 * 1024):
+                        if not chunk:
+                            continue
+                        total += len(chunk)
+                        if total > 15 * 1024 * 1024:
+                            break
+                        chunks.append(chunk)
+                    image_response.close()
+                    if total <= 15 * 1024 * 1024:
+                        raw = b"".join(chunks)
+                except requests.RequestException:
+                    raw = None
             if not raw or len(raw) > 15 * 1024 * 1024:
-                raise ValueError("Generated image size is invalid.")
+                continue
             images.append("data:image/png;base64," + base64.b64encode(raw).decode("ascii"))
         if not images:
-            raise ValueError("Agnes returned no generated images.")
+            raise ValueError("Agnes did not return a usable image. Please try again later.")
         return jsonify(images=images, model=AGNES_IMAGE_MODEL, count=len(images))
     except requests.Timeout:
         return jsonify(error="Image generation took too long. Please try again."), 504
