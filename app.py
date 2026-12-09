@@ -448,7 +448,7 @@ def job_status(jid):
     if not j:
         return jsonify(error="Job not found."), 404
     return jsonify(status=j["status"], pct=round(j["pct"], 1), error=j["error"], source=j["source"],
-                   files=[{"i": i, "name": f["name"], "size": f["size"]} for i, f in enumerate(j["files"])])
+                   files=[{"i": i, "name": f["name"], "size": f["size"], **{k: f[k] for k in ("start", "end", "score", "label", "thumb") if k in f}} for i, f in enumerate(j["files"])])
 
 
 @app.delete("/api/jobs/<jid>")
@@ -796,6 +796,138 @@ def job_zip(jid):
                 z.write(f["path"], f["name"])
         os.replace(tmp, zp)
     return send_file(zp, as_attachment=True, download_name="clips.zip")
+
+
+# ---------- Best Shorts AI: automatic highlight selection and rendering ----------
+def run_shorts(j, body, _q):
+    if not FFMPEG:
+        raise ValueError("Best Shorts needs FFmpeg, which is not installed on the server.")
+    source = SOURCES.get(body.get("source"))
+    if not source or source.get("kind") != "video" or not os.path.exists(source.get("path", "")):
+        raise ValueError("The video source expired or is not a video. Please add it again.")
+    duration = source.get("duration") or probe(source["path"])
+    if not duration or duration < 3:
+        raise ValueError("Could not read the video duration. Try an MP4 video.")
+    if duration > 7200:
+        raise ValueError("For reliable processing, Best Shorts supports videos up to 2 hours.")
+    try:
+        count = int(body.get("count", 5))
+        length = int(body.get("length", 30))
+    except (TypeError, ValueError):
+        raise ValueError("Choose a valid number of shorts and clip length.")
+    count = max(1, min(10, count))
+    length = max(10, min(90, length))
+    clip_len = min(float(length), float(duration))
+    vertical = bool(body.get("vertical"))
+    j["status"], j["phase"], j["pct"] = "processing", "Analyzing scenes", 3
+
+    # Detect visual scene changes to find likely moments worth clipping.
+    cuts = []
+    try:
+        scan = subprocess.run(
+            [FFMPEG, "-hide_banner", "-i", source["path"], "-vf",
+             "select='gt(scene,0.22)',showinfo", "-an", "-f", "null", "-"],
+            capture_output=True, text=True, timeout=180
+        )
+        cuts = [float(x) for x in re.findall(r"pts_time:([0-9]+(?:\.[0-9]+)?)", scan.stderr)
+                if 0 < float(x) < duration]
+    except (subprocess.TimeoutExpired, OSError, ValueError):
+        cuts = []
+
+    # Rank windows by scene-change activity; fall back to evenly spaced windows.
+    step = max(1.0, clip_len * 0.55)
+    centers = [clip_len / 2 + i * step for i in range(max(1, int(max(0, duration - clip_len) / step) + 1))]
+    centers += [c for c in cuts if clip_len / 2 <= c <= duration - clip_len / 2]
+    if not centers:
+        centers = [duration / 2]
+    candidates, seen = [], set()
+    for center in centers:
+        start = max(0.0, min(float(duration) - clip_len, center - clip_len / 2))
+        key = round(start, 1)
+        if key in seen:
+            continue
+        seen.add(key)
+        activity = sum(start <= cut <= start + clip_len for cut in cuts)
+        score = min(99, 55 + activity * 7)
+        candidates.append((score, start))
+    candidates.sort(key=lambda item: (item[0], -item[1]), reverse=True)
+    chosen = sorted(candidates[:count], key=lambda item: item[1])
+    if not chosen:
+        chosen = [(55, max(0.0, (duration - clip_len) / 2))]
+
+    j["phase"], j["pct"] = "Creating highlight shorts", 8
+    base = os.path.splitext(source["name"])[0][:55] or "video"
+    has_audio_track = has_audio(source["path"])
+    for index, (score, start) in enumerate(chosen, 1):
+        if j["cancel"].is_set():
+            raise Cancelled
+        end = min(float(duration), start + clip_len)
+        out = os.path.join(j["dir"], f"{base}_short_{index}.mp4")
+        thumb = os.path.join(j["dir"], f"thumb_{index}.jpg")
+        if vertical:
+            vf = "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1"
+        else:
+            vf = "scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,setsar=1"
+        cmd = [FFMPEG, "-y", "-ss", f"{start:.3f}", "-i", source["path"], "-t", f"{end-start:.3f}",
+               "-map", "0:v:0"]
+        if has_audio_track:
+            cmd += ["-map", "0:a:0?"]
+        cmd += ["-vf", vf, "-c:v", "libx264", "-preset", "ultrafast", "-crf", "25",
+                "-pix_fmt", "yuv420p"]
+        if has_audio_track:
+            cmd += ["-c:a", "aac", "-b:a", "128k"]
+        else:
+            cmd += ["-an"]
+        cmd += ["-movflags", "+faststart", "-threads", "2", out]
+        proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        started = time.time()
+        while proc.poll() is None:
+            if j["cancel"].is_set():
+                proc.kill()
+                proc.wait()
+                raise Cancelled
+            if time.time() - started > 900:
+                proc.kill()
+                proc.wait()
+                raise ValueError("Short rendering took too long. Try a shorter video or clip length.")
+            j["pct"] = min(95, 8 + ((index - 1) + min(0.9, (time.time()-started)/max(20, clip_len*2))) / len(chosen) * 87)
+            time.sleep(0.5)
+        if proc.returncode != 0 or not os.path.exists(out) or os.path.getsize(out) == 0:
+            raise ValueError(f"Could not render highlight {index}. Please try another video.")
+        subprocess.run([FFMPEG, "-y", "-ss", f"{start + (end-start)/2:.3f}", "-i", source["path"],
+                        "-frames:v", "1", "-vf", "scale=480:-2", "-q:v", "3", thumb],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
+        j["files"].append({
+            "name": os.path.basename(out), "path": out, "size": os.path.getsize(out),
+            "start": round(start, 2), "end": round(end, 2), "score": score,
+            "label": "AI Highlight", "thumb": os.path.exists(thumb)
+        })
+        # Keep the actual thumbnail path separately for the thumbnail endpoint.
+        j.setdefault("thumb_paths", []).append(thumb if os.path.exists(thumb) else None)
+    j["phase"], j["pct"] = "Finishing", 100
+
+
+@app.post("/api/shorts")
+def create_shorts():
+    body = request.get_json(silent=True) or {}
+    if not FFMPEG:
+        return jsonify(error="Best Shorts needs FFmpeg, which is not installed on this server."), 503
+    source = SOURCES.get(body.get("source"))
+    if not source or source.get("kind") != "video":
+        return jsonify(error="Please upload a video or add a supported video link first."), 400
+    job = start_job(run_shorts, body)
+    if not job:
+        return jsonify(error="Server is busy. Try again in a minute."), 429
+    return jsonify(id=job["id"], status=job["status"])
+
+
+@app.get("/api/jobs/<jid>/thumb/<int:i>")
+def job_thumb(jid, i):
+    job = JOBS.get(jid)
+    paths = (job or {}).get("thumb_paths") or []
+    if not job or job["status"] != "ready" or not 0 <= i < len(paths) or not paths[i] or not os.path.exists(paths[i]):
+        return jsonify(error="Thumbnail is not ready."), 404
+    return send_file(paths[i], mimetype="image/jpeg")
 
 
 # ---------- timeline editor export: keep the chosen parts, join them into one video ----------
