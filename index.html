@@ -1045,8 +1045,7 @@ main .sub,main .section-description,main .section-desc,main .title-description{d
   <div class="hub">
         <a class="tool" href="#wmremover"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3s6 6.2 6 10.5a6 6 0 0 1-12 0C6 9.2 12 3 12 3z"/><path d="M4 4l16 16"/></svg></span><b>Watermark Remover</b><i class="go-ar">Open &rarr;</i></a>
         <a class="tool" href="#bgphoto"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg></span><b>Photo BG Remover</b><i class="go-ar">Open &rarr;</i></a>
-        <a class="tool" href="#bgvideo"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="13" height="14" rx="2"/><path d="m16 10 5-3v10l-5-3z"/></svg></span><b>Video BG Remover</b><i class="go-ar">Open &rarr;</i></a>
-      </div>
+        </div>
 </section>
 
 
@@ -1283,26 +1282,6 @@ main .sub,main .section-description,main .section-desc,main .title-description{d
     <h2>Result</h2><p>Your background-free image will appear here.</p>
     <div class="bgpreview" id="bgPhotoPreview"></div>
     <a class="btn pri bgdownload" id="bgPhotoDownload" hidden download="clipcut-no-background.png">Download PNG</a>
-  </div></div>
-</section>
-
-<section id="bgvideo" hidden>
-  <h1>Video <span>Background Remover</span></h1><div class="search feature-add-control"><button class="btn pri plus feature-plus" type="button" data-target="bgVideoFile" aria-label="Add video">+</button><span class="hint">Tap + to add a Video</span></div>
-  <div class="bgremove-grid"><div class="bgremove-card">
-    <h2>Upload Video</h2><p>Remove the background from a video while keeping the main subject.</p>
-    <label class="bgdrop" for="bgVideoFile"><span><b>Choose a video</b>MP4, MOV, WEBM, M4V or MKV · Max 100 MB · Max 5 minutes</span></label>
-    <input id="bgVideoFile" type="file" accept="video/mp4,video/quicktime,video/webm,.m4v,.mkv">
-    <label for="bgVideoFormat" class="tts-field">Output format</label>
-    <select class="field" id="bgVideoFormat"><option value="webm">Transparent WebM (recommended)</option><option value="mov">Transparent MOV (ProRes)</option><option value="mp4">Green-screen MP4</option><option value="gif">Transparent GIF (no audio)</option></select>
-    <label for="bgVideoSize" class="tts-field">Output quality</label>
-    <select class="field" id="bgVideoSize"><option value="hd" selected>HD 1080p</option><option value="medium">Medium 720p</option><option value="full">Original (up to 4K)</option></select>
-    <div class="bgcredits">Free plan: 100 credits/month. Video uses 5 credits per second (about 20 seconds of video per month). The app will show the estimated charge before processing.</div>
-    <button class="btn pri go" id="bgVideoGo" type="button">REMOVE VIDEO BACKGROUND</button>
-    <div class="bgstatus" id="bgVideoStatus" role="status" aria-live="polite"></div>
-  </div><div class="bgremove-card">
-    <h2>Processed Video</h2><p>Keep this page open while AI processing finishes.</p>
-    <div class="bgpreview" id="bgVideoPreview"></div>
-    <a class="btn pri bgdownload" id="bgVideoDownload" hidden download="clipcut-no-background.webm">Download Video</a>
   </div></div>
 </section>
 
@@ -2201,46 +2180,6 @@ $("#bgPhotoGo").addEventListener("click",async()=>{
  }catch(e){bgSetStatus("bgPhotoStatus",e.message||"Could not remove the background.",true)}
  finally{btn.disabled=false}
 });
-$("#bgVideoGo").addEventListener("click",async()=>{
- const file=$("#bgVideoFile").files[0];if(!file)return bgSetStatus("bgVideoStatus","Choose a video first.",true);
- if(file.size>100*1024*1024)return bgSetStatus("bgVideoStatus","Video must be 100 MB or smaller.",true);
- const preview=document.createElement("video");preview.preload="metadata";preview.src=URL.createObjectURL(file);
- try{await new Promise((resolve,reject)=>{preview.onloadedmetadata=resolve;preview.onerror=()=>reject(new Error("Could not read this video."))})}
- catch(e){URL.revokeObjectURL(preview.src);return bgSetStatus("bgVideoStatus",e.message,true)}
- const duration=preview.duration;URL.revokeObjectURL(preview.src);
- if(!Number.isFinite(duration)||duration<=0||duration>300)return bgSetStatus("bgVideoStatus","Video must be 5 minutes or shorter.",true);
- const credits=Math.ceil(duration)*(Number(preview.videoHeight)>0?5:5);
- const fmt=$("#bgVideoFormat").value;
- const charge=confirm("This video is about "+duration.toFixed(1)+" seconds. Estimated cost: "+credits+" credits. The free plan includes 100 credits/month (about 20 seconds of video). Continue?");
- if(!charge)return;
- const btn=$("#bgVideoGo");btn.disabled=true;bgClearResult("video");bgSetStatus("bgVideoStatus","Uploading video…");
- try{
-  const fd=new FormData();fd.append("file",file);fd.append("format",fmt);fd.append("size",$("#bgVideoSize").value);
-  const res=await fetch("/api/background/video",{method:"POST",body:fd});
-  if(!res.ok)throw new Error(await bgError(res));
-  const job=await res.json();bgSetStatus("bgVideoStatus","Video accepted ("+(job.credits||credits)+" credits). Waiting for AI processing…");
-  let done=null;
-  for(let n=0;n<200;n++){
-   await sleep(3000);
-   const st=await fetch("/api/background/video/"+encodeURIComponent(job.id));
-   if(!st.ok)throw new Error(await bgError(st));
-   const data=await st.json();
-   if(data.status==="failed")throw new Error(data.error||"Video processing failed; credits should be refunded.");
-   const pct=Math.max(0,Math.min(100,Math.round((Number(data.progress)||0)*100)));
-   bgSetStatus("bgVideoStatus",data.status==="completed"?"Preparing download…":"AI processing: "+pct+"%");
-   if(data.status==="completed"){done=data;break}
-  }
-  if(!done)throw new Error("Processing is taking longer than expected. Try again later.");
-  const out=await fetch("/api/background/video/"+encodeURIComponent(job.id)+"/download");
-  if(!out.ok)throw new Error(await bgError(out));
-  const blob=await out.blob();if(!blob.size)throw new Error("The processed video is empty.");
-  bgVideoUrl=URL.createObjectURL(blob);const v=document.createElement("video");v.controls=true;v.playsInline=true;v.src=bgVideoUrl;$("#bgVideoPreview").append(v);
-  const dl=$("#bgVideoDownload");dl.href=bgVideoUrl;dl.download="clipcut-no-background."+(fmt==="mov"?"mov":fmt==="mp4"?"mp4":fmt==="gif"?"gif":"webm");dl.textContent="Download Video";dl.hidden=false;
-  bgSetStatus("bgVideoStatus","Video background removed successfully. Download it now.");
- }catch(e){bgSetStatus("bgVideoStatus",e.message||"Could not remove video background.",true)}
- finally{btn.disabled=false}
-});
-
 /* ===== AI Text-to-Voice Studio ===== */
 const ttsText=$("#ttsText"),ttsVoice=$("#ttsVoice"),ttsSpeed=$("#ttsSpeed"),ttsAudio=$("#ttsAudio");
 let ttsUrl="";
