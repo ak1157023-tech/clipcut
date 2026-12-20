@@ -82,8 +82,16 @@ def transcribe():
     data={"model_id":"scribe_v1"}
     if language!="auto": data["language_code"]=language
     try:
-        with open(item["path"],"rb") as fh:
-            response=requests.post("https://api.elevenlabs.io/v1/speech-to-text",headers={"xi-api-key":key},data=data,files={"file":(item["name"],fh,"application/octet-stream")},timeout=(30,600))
+        ffmpeg=shutil.which("ffmpeg")
+        if not ffmpeg:
+            return jsonify(error="FFmpeg is required to extract audio before transcription."),503
+        audio_path=os.path.join(item["folder"],"talking-head-audio.mp3")
+        extract=subprocess.run([ffmpeg,"-y","-i",item["path"],"-vn","-ac","1","-ar","16000","-b:a","96k",audio_path],
+                               capture_output=True,text=True,timeout=600)
+        if extract.returncode or not os.path.isfile(audio_path) or not os.path.getsize(audio_path):
+            return jsonify(error="Could not extract audio from this video."),400
+        with open(audio_path,"rb") as fh:
+            response=requests.post("https://api.elevenlabs.io/v1/speech-to-text",headers={"xi-api-key":key},data=data,files={"file":("talking-head-audio.mp3",fh,"audio/mpeg")},timeout=(30,600))
         if response.status_code>=400:
             current_app.logger.warning("ElevenLabs transcription returned %s",response.status_code)
             return jsonify(error="ElevenLabs transcription failed. Check your API key, account credits and video audio."),502
