@@ -1,0 +1,158 @@
+"""AI Talking Head Builder routes for ClipCut."""
+import json, os, re, shutil, subprocess, tempfile, threading, uuid
+from pathlib import Path
+import requests
+from flask import Blueprint, current_app, jsonify, request, send_file, send_from_directory
+
+talking_head_bp = Blueprint("talking_head", __name__)
+_FILES, _LOCK = {}, threading.Lock()
+_ALLOWED = {".mp4", ".mov", ".mkv", ".webm", ".m4v", ".avi"}
+
+def _duration(path):
+    probe = shutil.which("ffprobe")
+    if not probe: return 0.0
+    p = subprocess.run([probe,"-v","error","-show_entries","format=duration","-of","csv=p=0",path],capture_output=True,text=True,timeout=30)
+    try: return max(0.0,float(p.stdout.strip()))
+    except (ValueError,TypeError): return 0.0
+
+def _stamp(value):
+    ms=max(0,int(float(value or 0)*1000)); h,ms=divmod(ms,3600000); m,ms=divmod(ms,60000); s,ms=divmod(ms,1000)
+    return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
+
+def _srt(data):
+    words=data.get("words") or []; segments=data.get("segments") or []; chunks=[]
+    if words:
+        group=[]; start=end=None
+        for w in words:
+            token=str(w.get("text") or "")
+            if not token.strip(): continue
+            if start is None: start=float(w.get("start") or 0)
+            end=float(w.get("end") or start+0.3); group.append(token)
+            line="".join(group).strip()
+            if len(group)>=8 or re.search(r"[.!?।]$",line) or end-start>=4.5:
+                chunks.append((start,max(end,start+.2),line)); group=[]; start=end=None
+        if group: chunks.append((start or 0,max(end or 0,(start or 0)+.2),"".join(group).strip()))
+    else:
+        for seg in segments:
+            line=str(seg.get("text") or "").strip()
+            if line:
+                a=float(seg.get("start") or 0); chunks.append((a,max(float(seg.get("end") or a+1),a+.2),line))
+    return "\n\n".join(f"{i}\n{_stamp(a)} --> {_stamp(b)}\n{t}" for i,(a,b,t) in enumerate(chunks,1))
+
+@talking_head_bp.get("/talking-head")
+def page():
+    return send_from_directory(os.path.dirname(os.path.abspath(__file__)),"talking_head.html")
+
+@talking_head_bp.get("/api/talking-head/skill")
+def skill():
+    return send_file(os.path.join(os.path.dirname(os.path.abspath(__file__)),"talking_head_skill.md"),as_attachment=True,download_name="ClipCut-Talking-Head-Skill.md",mimetype="text/markdown")
+
+@talking_head_bp.post("/api/talking-head/upload")
+def upload():
+    f=request.files.get("file")
+    if not f or not f.filename: return jsonify(error="Choose a video file first."),400
+    ext=Path(f.filename).suffix.lower()
+    if ext not in _ALLOWED: return jsonify(error="Supported formats: MP4, MOV, MKV, WEBM, M4V and AVI."),400
+    folder=tempfile.mkdtemp(prefix="clipcut_talking_head_"); path=os.path.join(folder,"source"+ext)
+    try:
+        f.save(path); size=os.path.getsize(path)
+        if not size: raise ValueError("The uploaded video is empty.")
+        if size>int(os.environ.get("MAX_MB","2048"))*1024*1024: raise ValueError("Video exceeds the server upload limit.")
+        duration=_duration(path)
+        if duration<=0: raise ValueError("Could not read video duration. Try an MP4 file.")
+        if duration>7200: raise ValueError("Talking Head Builder supports videos up to 2 hours.")
+        vid=uuid.uuid4().hex
+        with _LOCK: _FILES[vid]={"path":path,"folder":folder,"name":os.path.basename(f.filename),"duration":duration}
+        return jsonify(video_id=vid,filename=os.path.basename(f.filename),duration=round(duration,2),size=size)
+    except ValueError as e:
+        shutil.rmtree(folder,ignore_errors=True); return jsonify(error=str(e)),400
+    except Exception:
+        shutil.rmtree(folder,ignore_errors=True); current_app.logger.exception("Talking Head upload failed")
+        return jsonify(error="Video upload failed."),500
+
+@talking_head_bp.post("/api/talking-head/transcribe")
+def transcribe():
+    body=request.get_json(silent=True) or {}; vid=str(body.get("video_id") or "")
+    with _LOCK: item=_FILES.get(vid)
+    if not item or not os.path.isfile(item["path"]): return jsonify(error="Video expired. Please upload it again."),404
+    key=os.environ.get("ELEVENLABS_API_KEY","").strip()
+    if not key: return jsonify(error="ElevenLabs is not configured. Add ELEVENLABS_API_KEY in Render Environment Variables."),503
+    language=str(body.get("language") or "auto").lower()
+    if language not in ("auto","ben","eng"): language="auto"
+    data={"model_id":"scribe_v1"}
+    if language!="auto": data["language_code"]=language
+    try:
+        ffmpeg=shutil.which("ffmpeg")
+        if not ffmpeg:
+            return jsonify(error="FFmpeg is required to extract audio before transcription."),503
+        audio_path=os.path.join(item["folder"],"talking-head-audio.mp3")
+        extract=subprocess.run([ffmpeg,"-y","-i",item["path"],"-vn","-ac","1","-ar","16000","-b:a","96k",audio_path],
+                               capture_output=True,text=True,timeout=600)
+        if extract.returncode or not os.path.isfile(audio_path) or not os.path.getsize(audio_path):
+            return jsonify(error="Could not extract audio from this video."),400
+        with open(audio_path,"rb") as fh:
+            response=requests.post("https://api.elevenlabs.io/v1/speech-to-text",headers={"xi-api-key":key},data=data,files={"file":("talking-head-audio.mp3",fh,"audio/mpeg")},timeout=(30,600))
+        if response.status_code>=400:
+            current_app.logger.warning("ElevenLabs transcription returned %s",response.status_code)
+            return jsonify(error="ElevenLabs transcription failed. Check your API key, account credits and video audio."),502
+        result=response.json(); srt=_srt(result)
+        if not srt: return jsonify(error="No speech was detected in this video."),422
+        return jsonify(srt=srt,language_code=result.get("language_code"),language_probability=result.get("language_probability"))
+    except requests.Timeout: return jsonify(error="Transcription timed out. Try a shorter video."),504
+    except requests.RequestException:
+        current_app.logger.exception("ElevenLabs request failed"); return jsonify(error="Could not connect to ElevenLabs. Please try again."),502
+
+def _txt(v,limit=180): return str(v or "").replace("\x00","").strip()[:limit]
+
+@talking_head_bp.post("/api/talking-head/build")
+def build():
+    body=request.get_json(silent=True) or {}; vid=str(body.get("video_id") or "")
+    with _LOCK: item=_FILES.get(vid)
+    if not item or not os.path.isfile(item["path"]): return jsonify(error="Video expired. Please upload it again."),404
+    scenes=body.get("scenes"); duration=item["duration"]
+    if not isinstance(scenes,list) or not scenes or len(scenes)>150: return jsonify(error="Paste valid Claude JSON containing 1–150 scenes."),400
+    ffmpeg=shutil.which("ffmpeg")
+    if not ffmpeg: return jsonify(error="FFmpeg is not installed on this server."),503
+    folder=tempfile.mkdtemp(prefix="clipcut_motion_")
+    try:
+        filters=[]; current="[0:v]"
+        font=next((p for p in ("/usr/share/fonts/truetype/noto/NotoSansBengali-Regular.ttf","/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf","/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf") if os.path.isfile(p)),None)
+        for i,scene in enumerate(scenes):
+            if not isinstance(scene,dict): raise ValueError("Each scene must be a JSON object.")
+            start=float(scene.get("s",scene.get("start_time",0))); end=float(scene.get("e",scene.get("end_time",0)))
+            if start<0 or end<=start or start>=duration: raise ValueError(f"Scene {i+1} has invalid timestamps.")
+            end=min(end,duration); layout=scene.get("layout","full")
+            if layout not in ("full","split"): raise ValueError(f"Scene {i+1}: layout must be full or split.")
+            title=_txt(scene.get("title") or scene.get("text")); subtitle=_txt(scene.get("subtitle"),220)
+            if not title and not subtitle: continue
+            enable=f"between(t\\,{start:.3f}\\,{end:.3f})"
+            chain=[]
+            if layout=="split":
+                chain.append(f"drawbox=x=iw*0.52:y=ih*0.14:w=iw*0.44:h=ih*0.72:color=0x101827@0.88:t=fill:enable='{enable}'")
+                x1,y1,fs1="w*0.56","h*0.27","h/22"; x2,y2,fs2="w*0.56","h*0.43","h/34"
+            else:
+                chain.append(f"drawbox=x=iw*0.08:y=ih*0.70:w=iw*0.84:h=ih*0.20:color=0x101827@0.76:t=fill:enable='{enable}'")
+                x1,y1,fs1="(w-text_w)/2","h*0.75","h/18"; x2,y2,fs2="(w-text_w)/2","h*0.83","h/30"
+            def add_text(value,x,y,size,suffix):
+                if not value: return
+                tf=os.path.join(folder,f"scene_{i}_{suffix}.txt")
+                with open(tf,"w",encoding="utf-8") as out: out.write(value.replace("\\","\\\\").replace(":","\\:").replace("'","\\'"))
+                opts=f"textfile='{tf}':fontcolor=white:fontsize={size}:x={x}:y={y}:enable='{enable}'"
+                if font: opts+=f":fontfile='{font}'"
+                chain.append("drawtext="+opts)
+            add_text(title,x1,y1,fs1,"title"); add_text(subtitle,x2,y2,fs2,"subtitle")
+            if chain:
+                label=f"[v{i}]"; filters.append(current+","+ ",".join(chain)+label); current=label
+        if not filters: raise ValueError("No usable title or subtitle layers were found in the JSON.")
+        output=os.path.join(folder,"ClipCut-Talking-Head-Motion.mp4")
+        cmd=[ffmpeg,"-y","-i",item["path"],"-filter_complex",";".join(filters),"-map",current,"-map","0:a:0?","-c:v","libx264","-preset","veryfast","-crf","20","-pix_fmt","yuv420p","-c:a","aac","-b:a","192k","-movflags","+faststart",output]
+        proc=subprocess.run(cmd,capture_output=True,text=True,timeout=max(300,int(duration*8)))
+        if proc.returncode or not os.path.isfile(output) or not os.path.getsize(output):
+            current_app.logger.error("Talking Head FFmpeg error: %s",(proc.stderr or "")[-2500:])
+            raise ValueError("Video rendering failed. Check the JSON text and timestamps, then try again.")
+        return send_file(output,as_attachment=True,download_name="ClipCut-Talking-Head-Motion.mp4",mimetype="video/mp4")
+    except (ValueError,TypeError,subprocess.TimeoutExpired) as e:
+        shutil.rmtree(folder,ignore_errors=True); return jsonify(error=str(e)[:240]),400
+    except Exception:
+        shutil.rmtree(folder,ignore_errors=True); current_app.logger.exception("Talking Head render failed")
+        return jsonify(error="Could not build the motion video. Check your JSON and try again."),500

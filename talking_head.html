@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Talking Head Video Builder | ClipCut</title>
+<style>
+:root{color-scheme:dark;--bg:#0d1422;--line:#29384e;--ink:#f3f7fc;--muted:#a8b5c7;--mint:#57e2bf}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 15% 0,#18304a 0,transparent 42%),var(--bg);color:var(--ink);font:15px Inter,Segoe UI,Arial,sans-serif}
+main{max-width:1040px;margin:auto;padding:30px 20px 70px}.top{display:flex;justify-content:space-between;align-items:center;gap:14px;margin-bottom:26px}.brand{font-weight:800;font-size:19px}.brand span{color:var(--mint)}a{color:var(--mint);text-decoration:none}.back{border:1px solid var(--line);padding:9px 13px;border-radius:12px;color:var(--ink)}
+h1{font-size:clamp(28px,5vw,42px);margin:0 0 8px;letter-spacing:-1.2px}.lead{color:var(--muted);max-width:720px;line-height:1.65;margin:0 0 24px}
+.panel{background:linear-gradient(145deg,#19263a,#121c2d);border:1px solid var(--line);border-radius:20px;padding:22px;margin:16px 0;box-shadow:0 14px 38px #0003}
+.step{display:flex;gap:12px;align-items:flex-start}.num{width:32px;height:32px;display:grid;place-items:center;border-radius:10px;background:#57e2bf1c;color:var(--mint);font-weight:800;flex:none}
+h2{font-size:18px;margin:2px 0 6px}.hint{color:var(--muted);font-size:13px;line-height:1.55;margin:0 0 14px}
+input,select,textarea{width:100%;background:#0d1726;border:1px solid #33445b;border-radius:12px;padding:12px;color:var(--ink);font:inherit}
+textarea{min-height:190px;resize:vertical;line-height:1.5;font:13px ui-monospace,Consolas,monospace}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}.btn{border:0;border-radius:12px;padding:11px 16px;background:var(--mint);color:#092018;font-weight:800;cursor:pointer}.btn.alt{background:#25364d;color:var(--ink);border:1px solid #40536b}.btn:disabled{opacity:.45;cursor:not-allowed}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.status{min-height:22px;color:var(--mint);font-size:13px;margin-top:10px}.status.err{color:#ff9aab}.pill{display:inline-block;border:1px solid #36516a;border-radius:99px;padding:5px 9px;color:#b9cce0;font-size:12px;margin:4px 5px 0 0}
+#srt{min-height:220px}#json{min-height:240px}.foot{color:var(--muted);font-size:12px;text-align:center;margin-top:28px}
+@media(max-width:680px){main{padding:20px 13px 50px}.panel{padding:16px}.grid{grid-template-columns:1fr}.top{align-items:flex-start}}
+</style></head>
+<body><main>
+<div class="top"><div class="brand">Clip<span>Cut</span> · AI Studio</div><a class="back" href="/">← Back to ClipCut</a></div>
+<h1>AI Talking Head Video Builder</h1>
+<p class="lead">Upload a talking-head video, generate timestamped subtitles with ElevenLabs, give the SRT and downloadable Skill to Claude, then import Claude's JSON to render animated motion cards with FFmpeg.</p>
+<section class="panel"><div class="step"><div class="num">1</div><div><h2>Upload your talking-head video</h2><p class="hint">MP4, MOV, MKV, WEBM, M4V or AVI. Uses your ClipCut server upload limit.</p></div></div>
+<input id="video" type="file" accept="video/mp4,video/quicktime,video/x-matroska,video/webm,.m4v,.avi">
+<div class="actions"><button class="btn" id="uploadBtn">Upload video</button><span class="pill" id="meta">No video selected</span></div><div class="status" id="uploadStatus"></div></section>
+<section class="panel"><div class="step"><div class="num">2</div><div><h2>Auto SRT · ElevenLabs</h2><p class="hint">Create word-timed subtitles. Add ELEVENLABS_API_KEY in Render to enable this service.</p></div></div>
+<div class="grid"><div><label class="hint" for="language">Speech language</label><select id="language"><option value="auto">Auto detect</option><option value="ben">Bengali</option><option value="eng">English</option></select></div><div><label class="hint" for="style">Motion style for Claude</label><select id="style"><option>Modern</option><option>Clean White</option><option>Dark Premium</option><option>Documentary</option></select></div></div>
+<div class="actions"><button class="btn" id="srtBtn" disabled>Generate Auto SRT</button><button class="btn alt" id="skillBtn">Download Talking Head Skill</button></div>
+<div class="status" id="srtStatus"></div><textarea id="srt" placeholder="Generated SRT subtitles will appear here."></textarea></section>
+<section class="panel"><div class="step"><div class="num">3</div><div><h2>Copy Claude prompt</h2><p class="hint">Download the Skill above and upload it to Claude once. Then copy this prompt with your SRT and paste it into Claude.</p></div></div>
+<div class="actions"><button class="btn" id="copyBtn" disabled>Copy Skill Prompt + SRT</button></div><div class="status" id="copyStatus"></div></section>
+<section class="panel"><div class="step"><div class="num">4</div><div><h2>Import Claude JSON and build motion video</h2><p class="hint">Paste the JSON array Claude returns. ClipCut renders full-screen title beats and split-screen information cards while preserving original audio.</p></div></div>
+<textarea id="json" spellcheck="false" placeholder='[{"s":0,"e":3.5,"layout":"full","type":"title","text":"আসসালামু আলাইকুম"},{"s":3.5,"e":8,"layout":"split","type":"card","title":"মূল বিষয়","subtitle":"সহজভাবে বুঝে নিন"}]'></textarea>
+<div class="actions"><button class="btn" id="buildBtn" disabled>Build this video</button></div><div class="status" id="buildStatus"></div></section>
+<p class="foot">ClipCut Talking Head Builder · AI planning by Claude · Speech recognition by ElevenLabs · Rendering by FFmpeg</p>
+</main>
+<script>
+let videoId=null,videoDuration=0;
+const $=id=>document.getElementById(id);
+function status(id,msg,error=false){$(id).textContent=msg;$(id).classList.toggle("err",error)}
+async function api(url,options){const r=await fetch(url,options);if(!r.ok){let m="Request failed";try{m=(await r.json()).error||m}catch(e){}throw new Error(m)}return r}
+$("uploadBtn").onclick=async()=>{const f=$("video").files[0];if(!f){status("uploadStatus","Choose a video first.",true);return}const fd=new FormData();fd.append("file",f);$("uploadBtn").disabled=true;status("uploadStatus","Uploading video…");try{const d=await(await api("/api/talking-head/upload",{method:"POST",body:fd})).json();videoId=d.video_id;videoDuration=d.duration;$("meta").textContent=d.filename+" · "+d.duration.toFixed(1)+" sec";$("srtBtn").disabled=false;$("buildBtn").disabled=false;status("uploadStatus","Video uploaded successfully.")}catch(e){status("uploadStatus",e.message,true)}finally{$("uploadBtn").disabled=false}};
+$("srtBtn").onclick=async()=>{if(!videoId)return;$("srtBtn").disabled=true;status("srtStatus","ElevenLabs is transcribing your video…");try{const d=await(await api("/api/talking-head/transcribe",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({video_id:videoId,language:$("language").value})})).json();$("srt").value=d.srt;$("copyBtn").disabled=false;status("srtStatus","SRT ready"+(d.language_code?" · "+d.language_code:"")+".")}catch(e){status("srtStatus",e.message,true)}finally{$("srtBtn").disabled=false}};
+$("skillBtn").onclick=()=>{location.href="/api/talking-head/skill"};
+$("copyBtn").onclick=async()=>{const srt=$("srt").value.trim();if(!srt){status("copyStatus","Generate or paste SRT first.",true);return}const prompt="Use the attached ClipCut Talking Head Skill. Create a complete motion-graphics scene plan for a "+$("style").value+" talking-head video. Video duration: "+videoDuration.toFixed(2)+" seconds. Return ONLY a valid JSON array following the Skill schema. Keep all scene timestamps within the video duration. Preserve the speaker as the focus.\n\nSRT TRANSCRIPT:\n"+srt;try{await navigator.clipboard.writeText(prompt);status("copyStatus","Prompt + SRT copied. Paste it into Claude with the downloaded Skill.")}catch(e){status("copyStatus","Clipboard permission was blocked. Copy the prompt manually.",true)}};
+$("buildBtn").onclick=async()=>{if(!videoId){status("buildStatus","Upload a video first.",true);return}let scenes;try{scenes=JSON.parse($("json").value);if(!Array.isArray(scenes))throw new Error()}catch(e){status("buildStatus","Invalid JSON. Paste Claude's JSON array only.",true);return}$("buildBtn").disabled=true;status("buildStatus","Rendering motion graphics with FFmpeg. Longer videos may take a few minutes…");try{const r=await api("/api/talking-head/build",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({video_id:videoId,scenes})});const blob=await r.blob();const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="ClipCut-Talking-Head-Motion.mp4";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);status("buildStatus","Your motion video is ready and downloading.")}catch(e){status("buildStatus",e.message,true)}finally{$("buildBtn").disabled=false}};
+</script></body></html>
