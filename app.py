@@ -31,6 +31,8 @@ UA = {"User-Agent": "Mozilla/5.0 V-Downloader-Pro"}
 JOBS, HITS = {}, {}
 
 app = Flask(__name__, static_folder="static")
+from talking_head import talking_head_bp
+app.register_blueprint(talking_head_bp)
 app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1)  # real visitor IP behind Render's proxy
 
 # ---------- optional password protection (set APP_PASSWORD on the server) ----------
