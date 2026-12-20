@@ -142,7 +142,7 @@ def build():
                 chain.append("drawtext="+opts)
             add_text(title,x1,y1,fs1,"title"); add_text(subtitle,x2,y2,fs2,"subtitle")
             if chain:
-                label=f"[v{i}]"; filters.append(current+","+ ",".join(chain)+label); current=label
+                label=f"[v{i}]"; filters.append(current + ",".join(chain) + label); current=label
         if not filters: raise ValueError("No usable title or subtitle layers were found in the JSON.")
         output=os.path.join(folder,"ClipCut-Talking-Head-Motion.mp4")
         cmd=[ffmpeg,"-y","-i",item["path"],"-filter_complex",";".join(filters),"-map",current,"-map","0:a:0?","-c:v","libx264","-preset","veryfast","-crf","20","-pix_fmt","yuv420p","-c:a","aac","-b:a","192k","-movflags","+faststart",output]
