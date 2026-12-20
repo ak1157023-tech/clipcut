@@ -79,7 +79,7 @@ def transcribe():
     if not key: return jsonify(error="ElevenLabs is not configured. Add ELEVENLABS_API_KEY in Render Environment Variables."),503
     language=str(body.get("language") or "auto").lower()
     if language not in ("auto","ben","eng"): language="auto"
-    data={"model_id":"scribe_v1"}
+    data={"model_id":"scribe_v2"}
     if language!="auto": data["language_code"]=language
     try:
         ffmpeg=shutil.which("ffmpeg")
@@ -93,7 +93,7 @@ def transcribe():
         with open(audio_path,"rb") as fh:
             response=requests.post("https://api.elevenlabs.io/v1/speech-to-text",headers={"xi-api-key":key},data=data,files={"file":("talking-head-audio.mp3",fh,"audio/mpeg")},timeout=(30,600))
         if response.status_code>=400:
-            current_app.logger.warning("ElevenLabs transcription returned %s",response.status_code)
+            current_app.logger.warning("ElevenLabs transcription returned %s: %s",response.status_code,(response.text or "")[:1200])
             return jsonify(error="ElevenLabs transcription failed. Check your API key, account credits and video audio."),502
         result=response.json(); srt=_srt(result)
         if not srt: return jsonify(error="No speech was detected in this video."),422
