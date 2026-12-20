@@ -115,7 +115,7 @@ def build():
     if not ffmpeg: return jsonify(error="FFmpeg is not installed on this server."),503
     folder=tempfile.mkdtemp(prefix="clipcut_motion_")
     try:
-        filters=[]; current="[0:v]"
+        filters=["[0:v]scale=w='min(1920,iw)':h='min(1080,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2[vbase]"]; current="[vbase]"
         font=next((p for p in ("/usr/share/fonts/truetype/noto/NotoSansBengali-Regular.ttf","/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf","/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf") if os.path.isfile(p)),None)
         for i,scene in enumerate(scenes):
             if not isinstance(scene,dict): raise ValueError("Each scene must be a JSON object.")
@@ -145,8 +145,8 @@ def build():
                 label=f"[v{i}]"; filters.append(current + ",".join(chain) + label); current=label
         if not filters: raise ValueError("No usable title or subtitle layers were found in the JSON.")
         output=os.path.join(folder,"ClipCut-Talking-Head-Motion.mp4")
-        cmd=[ffmpeg,"-y","-i",item["path"],"-filter_complex",";".join(filters),"-map",current,"-map","0:a:0?","-c:v","libx264","-preset","veryfast","-crf","20","-pix_fmt","yuv420p","-c:a","aac","-b:a","192k","-movflags","+faststart",output]
-        proc=subprocess.run(cmd,capture_output=True,text=True,timeout=max(300,int(duration*8)))
+        cmd=[ffmpeg,"-y","-i",item["path"],"-filter_complex",";".join(filters),"-map",current,"-map","0:a:0?","-c:v","libx264","-preset","ultrafast","-crf","23","-threads","2","-pix_fmt","yuv420p","-c:a","aac","-b:a","192k","-movflags","+faststart",output]
+        proc=subprocess.run(cmd,capture_output=True,text=True,timeout=max(300,int(duration*15)))
         if proc.returncode or not os.path.isfile(output) or not os.path.getsize(output):
             current_app.logger.error("Talking Head FFmpeg error: %s",(proc.stderr or "")[-2500:])
             raise ValueError("Video rendering failed. Check the JSON text and timestamps, then try again.")
