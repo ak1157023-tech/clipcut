@@ -86,4 +86,37 @@ $("exportJson").onclick=()=>{$("json").value=JSON.stringify(sceneExport(),null,2
 $("applyJson").onclick=()=>{try{const a=JSON.parse($("json").value);if(!Array.isArray(a)||!a.length)throw Error("Paste a JSON array with at least one scene.");scenes=a.map((s,i)=>({...defaultScene(s.type||"title",Number(s.s)||0),...s,id:s.id||String(i+Date.now()),name:s.name||s.title||"Graphic "+(i+1),s:Number(s.s??s.start_time??0),e:Number(s.e??s.end_time??4)}));selected=0;draw();msg("jsonStatus",scenes.length+" scenes imported to timeline.")}catch(e){msg("jsonStatus",e.message,true)}};
 $("importJson").onchange=async e=>{const f=e.target.files[0];if(!f)return;$("json").value=await f.text();$("applyJson").click()};
 $("render").onclick=async()=>{if(!videoId||!scenes.length)return;$("render").disabled=true;msg("renderStatus","Rendering your motion graphics video. Please keep this page open…");msg("renderStatus2","FFmpeg is composing video, graphic layers and original audio…");try{const r=await api("/api/talking-head/build",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({video_id:videoId,scenes,quality:$("quality").value})});const blob=await r.blob(),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="ClipCut-Motion-Graphics-Video.mp4";a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);msg("renderStatus","Finished! Your MP4 download has started.");msg("renderStatus2","Export complete.")}catch(e){msg("renderStatus",e.message,true);msg("renderStatus2",e.message,true)}finally{$("render").disabled=false}};
+
+/* One-click AI automatic edit: transcribe -> AI scene plan -> render MP4. */
+(function(){
+  const oldButton=document.createElement("button");
+  oldButton.id="autoCreate"; oldButton.className="btn primary";
+  oldButton.textContent="✨ Auto Create Video";
+  oldButton.style.cssText="width:100%;margin-top:10px;padding:13px;font-size:14px";
+  const anchor=document.getElementById("srtBtn");
+  if(anchor && anchor.parentElement) anchor.parentElement.appendChild(oldButton);
+  const note=document.createElement("div"); note.id="autoStatus"; note.className="status";
+  if(anchor && anchor.parentElement) anchor.parentElement.appendChild(note);
+  oldButton.onclick=async()=>{
+    if(!videoId){note.textContent="Upload a video first.";note.classList.add("error");return}
+    oldButton.disabled=true; note.classList.remove("error");
+    const say=t=>note.textContent=t;
+    try{
+      say("1/3 · Transcribing speech automatically with ElevenLabs…");
+      const tr=await(await api("/api/talking-head/transcribe",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({video_id:videoId,language:document.getElementById("language")?.value||"auto"})})).json();
+      if(!tr.srt) throw new Error("No transcript was returned.");
+      say("2/3 · AI is understanding the story and planning graphics…");
+      const plan=await(await api("/api/talking-head/auto-plan",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({video_id:videoId,srt:tr.srt,duration})})).json();
+      scenes=plan.scenes; selected=-1; draw();
+      say("3/3 · Rendering "+plan.count+" timed graphic scenes with your original video and audio…");
+      const r=await api("/api/talking-head/build",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({video_id:videoId,scenes,quality:document.getElementById("quality").value})});
+      const blob=await r.blob(),url=URL.createObjectURL(blob),a=document.createElement("a");
+      a.href=url;a.download="ClipCut-Auto-Motion-Graphics.mp4";document.body.appendChild(a);a.click();a.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),120000);
+      say("Done · Your automatically edited MP4 download has started.");
+      if(typeof msg==="function"){msg("renderStatus","Automatic edit complete.");msg("renderStatus2",plan.count+" graphic scenes rendered.");}
+    }catch(e){say(e.message);note.classList.add("error")}
+    finally{oldButton.disabled=false}
+  };
+})();
 </script></body></html>
