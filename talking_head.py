@@ -106,6 +106,76 @@ def transcribe():
 def _txt(v,limit=180):
     return str(v or "").replace("\\x00","").strip()[:limit]
 
+
+@talking_head_bp.post("/api/talking-head/auto-plan")
+def auto_plan():
+    body = request.get_json(silent=True) or {}
+    transcript = str(body.get("srt") or "").strip()
+    try:
+        duration = float(body.get("duration") or 0)
+    except (TypeError, ValueError):
+        duration = 0
+    if not transcript or len(transcript) > 120000:
+        return jsonify(error="Transcript is missing or too large. Please transcribe the video again."), 400
+    if duration <= 0 or duration > 7200:
+        return jsonify(error="Invalid video duration. Upload the video again."), 400
+    key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if not key:
+        return jsonify(error="Automatic editing needs a Gemini API key. Add GEMINI_API_KEY in Render Environment Variables."), 503
+    prompt = (
+        "You are an expert documentary motion-graphics editor. Create a complete timed edit plan for the supplied talking-head transcript. "
+        "Return ONLY a JSON array, no markdown. Each object must have s and e in seconds, type from title/lower/split/bullets/stat/quote/callout/chapter, "
+        "layout from full/split/lower, title, subtitle, eyebrow, bullets array, color hex, animation fade/zoom/none. "
+        "Use the transcript language. Keep the speaker's face visible: prefer split cards on the right and lower thirds; use full title cards sparingly. "
+        "Group sentences into meaningful beats; use 2-7 second scenes; cover the whole spoken content without excessive overlays. "
+        "Never invent facts or numbers. Use only figures explicitly spoken. Make concise professional headlines and varied cards. "
+        "Keep every time within video duration. Video duration: " + str(round(duration, 2)) + " seconds. Transcript:\\n" + transcript
+    )
+    try:
+        response = requests.post(
+            "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+            params={"key": key},
+            json={"contents":[{"parts":[{"text":prompt}]}],
+                  "generationConfig":{"responseMimeType":"application/json","temperature":0.35}},
+            timeout=(20, 180)
+        )
+        if response.status_code >= 400:
+            current_app.logger.warning("Gemini auto-plan returned %s: %s", response.status_code, (response.text or "")[:1000])
+            return jsonify(error="AI scene planning failed. Check the Gemini API key and API quota."), 502
+        payload = response.json()
+        text_out = "".join(part.get("text", "") for candidate in payload.get("candidates", [])
+                           for part in candidate.get("content", {}).get("parts", []))
+        scenes = json.loads(text_out)
+        if not isinstance(scenes, list) or not scenes:
+            raise ValueError("AI did not return a valid scene plan.")
+        cleaned = []
+        for scene in scenes[:150]:
+            if not isinstance(scene, dict):
+                continue
+            try:
+                start = max(0.0, float(scene.get("s", 0)))
+                end = min(duration, float(scene.get("e", 0)))
+            except (TypeError, ValueError):
+                continue
+            if end <= start or start >= duration:
+                continue
+            scene["s"], scene["e"] = round(start, 2), round(end, 2)
+            if scene.get("layout") not in ("full", "split", "lower"):
+                scene["layout"] = "split"
+            if scene.get("type") not in ("title", "lower", "split", "bullets", "stat", "quote", "callout", "chapter"):
+                scene["type"] = "callout"
+            if not re.fullmatch(r"#[0-9a-fA-F]{6}", str(scene.get("color") or "")):
+                scene["color"] = "#55e0bd"
+            cleaned.append(scene)
+        if not cleaned:
+            raise ValueError("AI could not create valid timed graphic scenes.")
+        return jsonify(scenes=cleaned, count=len(cleaned))
+    except requests.Timeout:
+        return jsonify(error="AI planning timed out. Try again."), 504
+    except (requests.RequestException, ValueError, TypeError, json.JSONDecodeError):
+        current_app.logger.exception("Motion Graphics automatic scene planning failed")
+        return jsonify(error="Could not create an automatic edit plan. Please retry."), 502
+
 @talking_head_bp.post("/api/talking-head/build")
 def build():
     body=request.get_json(silent=True) or {}; vid=str(body.get("video_id") or "")
