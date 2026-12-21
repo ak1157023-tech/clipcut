@@ -143,19 +143,19 @@ def build():
             chain=[]
             if layout=="split":
                 bx,by,bw,bh="iw*0.53","ih*0.13","iw*0.43","ih*0.74"
-                tx,ty,suby,ey="iw*0.57","ih*0.29","ih*0.44","ih*0.20"
+                tx,ty,suby,ey="w*0.57","h*0.29","h*0.44","h*0.20"
                 title_size,sub_size,ey_size="h/23","h/34","h/48"
                 chain.append(f"drawbox=x={bx}:y={by}:w={bw}:h={bh}:color=0x101827@0.91:t=fill:enable='{enable}'")
                 chain.append(f"drawbox=x={bx}:y={by}:w=iw*0.009:h={bh}:color={accent}@1:t=fill:enable='{enable}'")
             elif layout=="lower":
                 bx,by,bw,bh="iw*0.045","ih*0.75","iw*0.91","ih*0.19"
-                tx,ty,suby,ey="iw*0.075","ih*0.79","ih*0.865","ih*0.765"
+                tx,ty,suby,ey="w*0.075","h*0.79","h*0.865","h*0.765"
                 title_size,sub_size,ey_size="h/27","h/42","h/55"
                 chain.append(f"drawbox=x={bx}:y={by}:w={bw}:h={bh}:color=0x101827@0.86:t=fill:enable='{enable}'")
                 chain.append(f"drawbox=x={bx}:y={by}:w=iw*0.008:h={bh}:color={accent}@1:t=fill:enable='{enable}'")
             else:
                 bx,by,bw,bh="iw*0.08","ih*0.67","iw*0.84","ih*0.25"
-                tx,ty,suby,ey="(w-text_w)/2","ih*0.72","ih*0.83","ih*0.685"
+                tx,ty,suby,ey="(w-text_w)/2","h*0.72","h*0.83","h*0.685"
                 title_size,sub_size,ey_size="h/19","h/32","h/48"
                 chain.append(f"drawbox=x={bx}:y={by}:w={bw}:h={bh}:color=0x101827@0.82:t=fill:enable='{enable}'")
                 chain.append(f"drawbox=x={bx}:y=ih*0.91:w={bw}:h=ih*0.009:color={accent}@1:t=fill:enable='{enable}'")
@@ -170,7 +170,7 @@ def build():
             add_text(title,tx,ty,title_size,"title")
             add_text(subtitle,tx,suby,sub_size,"subtitle")
             if bullets:
-                by0="ih*0.56" if layout=="split" else ("ih*0.885" if layout=="lower" else "ih*0.87")
+                by0="h*0.56" if layout=="split" else ("h*0.885" if layout=="lower" else "h*0.87")
                 for j,bullet in enumerate(bullets):
                     add_text("• "+bullet,tx,f"({by0})+{j}*h/27","h/38",f"bullet_{j}")
             label=f"[v{i}]"; filters.append(current + ",".join(chain) + label); current=label
