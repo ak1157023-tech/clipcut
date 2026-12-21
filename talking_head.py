@@ -39,13 +39,13 @@ def _srt(data):
                 a=float(seg.get("start") or 0); chunks.append((a,max(float(seg.get("end") or a+1),a+.2),line))
     return "\n\n".join(f"{i}\n{_stamp(a)} --> {_stamp(b)}\n{t}" for i,(a,b,t) in enumerate(chunks,1))
 
-@talking_head_bp.get("/talking-head")
+@talking_head_bp.get("/talking-head")\n@talking_head_bp.get("/motion-graphics-video")
 def page():
     return send_from_directory(os.path.dirname(os.path.abspath(__file__)),"talking_head.html")
 
 @talking_head_bp.get("/api/talking-head/skill")
 def skill():
-    return send_file(os.path.join(os.path.dirname(os.path.abspath(__file__)),"talking_head_skill.md"),as_attachment=True,download_name="ClipCut-Talking-Head-Skill.md",mimetype="text/markdown")
+    return send_file(os.path.join(os.path.dirname(os.path.abspath(__file__)),"talking_head_skill.md"),as_attachment=True,download_name="ClipCut-Motion-Graphics-Video-Skill.md",mimetype="text/markdown")
 
 @talking_head_bp.post("/api/talking-head/upload")
 def upload():
