@@ -102,7 +102,8 @@ def transcribe():
     except requests.RequestException:
         current_app.logger.exception("ElevenLabs request failed"); return jsonify(error="Could not connect to ElevenLabs. Please try again."),502
 
-def _txt(v,limit=180): return str(v or "").replace("\x00","").strip()[:limit]
+def _txt(v,limit=180):
+    return str(v or "").replace("\\x00","").strip()[:limit]
 
 @talking_head_bp.post("/api/talking-head/build")
 def build():
@@ -110,49 +111,79 @@ def build():
     with _LOCK: item=_FILES.get(vid)
     if not item or not os.path.isfile(item["path"]): return jsonify(error="Video expired. Please upload it again."),404
     scenes=body.get("scenes"); duration=item["duration"]
-    if not isinstance(scenes,list) or not scenes or len(scenes)>150: return jsonify(error="Paste valid Claude JSON containing 1–150 scenes."),400
+    if not isinstance(scenes,list) or not scenes or len(scenes)>150: return jsonify(error="Add 1–150 graphic scenes to the timeline."),400
     ffmpeg=shutil.which("ffmpeg")
     if not ffmpeg: return jsonify(error="FFmpeg is not installed on this server."),503
+    quality=str(body.get("quality") or "1080")
+    if quality not in ("720","1080"): quality="1080"
+    maxw,maxh=(1280,720) if quality=="720" else (1920,1080)
     folder=tempfile.mkdtemp(prefix="clipcut_motion_")
     try:
-        filters=["[0:v]scale=w='min(1920,iw)':h='min(1080,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2[vbase]"]; current="[vbase]"
+        filters=[f"[0:v]scale=w='min({maxw},iw)':h='min({maxh},ih)':force_original_aspect_ratio=decrease:force_divisible_by=2[vbase]"]
+        current="[vbase]"
         font=next((p for p in ("/usr/share/fonts/truetype/noto/NotoSansBengali-Regular.ttf","/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf","/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf") if os.path.isfile(p)),None)
         for i,scene in enumerate(scenes):
-            if not isinstance(scene,dict): raise ValueError("Each scene must be a JSON object.")
+            if not isinstance(scene,dict): raise ValueError("Each timeline layer must be a JSON object.")
             start=float(scene.get("s",scene.get("start_time",0))); end=float(scene.get("e",scene.get("end_time",0)))
-            if start<0 or end<=start or start>=duration: raise ValueError(f"Scene {i+1} has invalid timestamps.")
-            end=min(end,duration); layout=scene.get("layout","full")
-            if layout not in ("full","split"): raise ValueError(f"Scene {i+1}: layout must be full or split.")
-            title=_txt(scene.get("title") or scene.get("text")); subtitle=_txt(scene.get("subtitle"),220)
-            if not title and not subtitle: continue
+            if start<0 or end<=start or start>=duration: raise ValueError(f"Layer {i+1} has invalid timing.")
+            end=min(end,duration)
+            layout=str(scene.get("layout") or "full")
+            if layout not in ("full","split","lower"): layout="full"
+            title=_txt(scene.get("title") or scene.get("text"),180)
+            subtitle=_txt(scene.get("subtitle"),240)
+            eyebrow=_txt(scene.get("eyebrow"),80)
+            bullets=scene.get("bullets") or []
+            if not isinstance(bullets,list): bullets=[]
+            bullets=[_txt(x,110) for x in bullets[:6] if _txt(x,110)]
+            if not title and not subtitle and not eyebrow and not bullets: continue
+            color=str(scene.get("color") or "#55e0bd")
+            if not re.fullmatch(r"#[0-9a-fA-F]{6}",color): color="#55e0bd"
+            accent="0x"+color[1:]
             enable=f"between(t\\,{start:.3f}\\,{end:.3f})"
             chain=[]
             if layout=="split":
-                chain.append(f"drawbox=x=iw*0.52:y=ih*0.14:w=iw*0.44:h=ih*0.72:color=0x101827@0.88:t=fill:enable='{enable}'")
-                x1,y1,fs1="w*0.56","h*0.27","h/22"; x2,y2,fs2="w*0.56","h*0.43","h/34"
+                bx,by,bw,bh="iw*0.53","ih*0.13","iw*0.43","ih*0.74"
+                tx,ty,suby,ey="iw*0.57","ih*0.29","ih*0.44","ih*0.20"
+                title_size,sub_size,ey_size="h/23","h/34","h/48"
+                chain.append(f"drawbox=x={bx}:y={by}:w={bw}:h={bh}:color=0x101827@0.91:t=fill:enable='{enable}'")
+                chain.append(f"drawbox=x={bx}:y={by}:w=iw*0.009:h={bh}:color={accent}@1:t=fill:enable='{enable}'")
+            elif layout=="lower":
+                bx,by,bw,bh="iw*0.045","ih*0.75","iw*0.91","ih*0.19"
+                tx,ty,suby,ey="iw*0.075","ih*0.79","ih*0.865","ih*0.765"
+                title_size,sub_size,ey_size="h/27","h/42","h/55"
+                chain.append(f"drawbox=x={bx}:y={by}:w={bw}:h={bh}:color=0x101827@0.86:t=fill:enable='{enable}'")
+                chain.append(f"drawbox=x={bx}:y={by}:w=iw*0.008:h={bh}:color={accent}@1:t=fill:enable='{enable}'")
             else:
-                chain.append(f"drawbox=x=iw*0.08:y=ih*0.70:w=iw*0.84:h=ih*0.20:color=0x101827@0.76:t=fill:enable='{enable}'")
-                x1,y1,fs1="(w-text_w)/2","h*0.75","h/18"; x2,y2,fs2="(w-text_w)/2","h*0.83","h/30"
-            def add_text(value,x,y,size,suffix):
+                bx,by,bw,bh="iw*0.08","ih*0.67","iw*0.84","ih*0.25"
+                tx,ty,suby,ey="(w-text_w)/2","ih*0.72","ih*0.83","ih*0.685"
+                title_size,sub_size,ey_size="h/19","h/32","h/48"
+                chain.append(f"drawbox=x={bx}:y={by}:w={bw}:h={bh}:color=0x101827@0.82:t=fill:enable='{enable}'")
+                chain.append(f"drawbox=x={bx}:y=ih*0.91:w={bw}:h=ih*0.009:color={accent}@1:t=fill:enable='{enable}'")
+            def add_text(value,x,y,size,suffix,colour="white"):
                 if not value: return
-                tf=os.path.join(folder,f"scene_{i}_{suffix}.txt")
+                tf=os.path.join(folder,f"layer_{i}_{suffix}.txt")
                 with open(tf,"w",encoding="utf-8") as out: out.write(value.replace("\\","\\\\").replace(":","\\:").replace("'","\\'"))
-                opts=f"textfile='{tf}':fontcolor=white:fontsize={size}:x={x}:y={y}:enable='{enable}'"
+                opts=f"textfile='{tf}':fontcolor={colour}:fontsize={size}:x={x}:y={y}:enable='{enable}':shadowcolor=black@0.55:shadowx=2:shadowy=2"
                 if font: opts+=f":fontfile='{font}'"
                 chain.append("drawtext="+opts)
-            add_text(title,x1,y1,fs1,"title"); add_text(subtitle,x2,y2,fs2,"subtitle")
-            if chain:
-                label=f"[v{i}]"; filters.append(current + ",".join(chain) + label); current=label
-        if not filters: raise ValueError("No usable title or subtitle layers were found in the JSON.")
-        output=os.path.join(folder,"ClipCut-Talking-Head-Motion.mp4")
+            add_text(ey,tx,ey,ey_size,"eyebrow",accent)
+            add_text(title,tx,ty,title_size,"title")
+            add_text(subtitle,tx,suby,sub_size,"subtitle")
+            if bullets:
+                by0="ih*0.56" if layout=="split" else ("ih*0.885" if layout=="lower" else "ih*0.87")
+                for j,bullet in enumerate(bullets):
+                    add_text("• "+bullet,tx,f"({by0})+{j}*h/27","h/38",f"bullet_{j}")
+            label=f"[v{i}]"; filters.append(current + ",".join(chain) + label); current=label
+        if len(filters)==1: raise ValueError("No visible graphic layers found. Add text or graphic content to the timeline.")
+        output=os.path.join(folder,"ClipCut-Motion-Graphics-Video.mp4")
         cmd=[ffmpeg,"-y","-i",item["path"],"-filter_complex",";".join(filters),"-map",current,"-map","0:a:0?","-c:v","libx264","-preset","ultrafast","-crf","23","-threads","2","-pix_fmt","yuv420p","-c:a","aac","-b:a","192k","-movflags","+faststart",output]
-        proc=subprocess.run(cmd,capture_output=True,text=True,timeout=max(300,int(duration*15)))
+        proc=subprocess.run(cmd,capture_output=True,text=True,timeout=max(300,int(duration*18)))
         if proc.returncode or not os.path.isfile(output) or not os.path.getsize(output):
-            current_app.logger.error("Talking Head FFmpeg error: %s",(proc.stderr or "")[-2500:])
-            raise ValueError("Video rendering failed. Check the JSON text and timestamps, then try again.")
-        return send_file(output,as_attachment=True,download_name="ClipCut-Talking-Head-Motion.mp4",mimetype="video/mp4")
+            current_app.logger.error("Motion Graphics FFmpeg error: %s",(proc.stderr or "")[-3000:])
+            raise ValueError("Video rendering failed. Check scene text and timing, then try again.")
+        return send_file(output,as_attachment=True,download_name="ClipCut-Motion-Graphics-Video.mp4",mimetype="video/mp4")
     except (ValueError,TypeError,subprocess.TimeoutExpired) as e:
         shutil.rmtree(folder,ignore_errors=True); return jsonify(error=str(e)[:240]),400
     except Exception:
-        shutil.rmtree(folder,ignore_errors=True); current_app.logger.exception("Talking Head render failed")
-        return jsonify(error="Could not build the motion video. Check your JSON and try again."),500
+        shutil.rmtree(folder,ignore_errors=True); current_app.logger.exception("Motion Graphics render failed")
+        return jsonify(error="Could not render the motion graphics video. Check the project and try again."),500
