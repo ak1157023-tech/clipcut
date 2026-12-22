@@ -306,6 +306,10 @@ def build():
                     barw = f"w*{(0.055):.3f}*min(1\\,max(0\\,(t-{start:.3f})/0.65))"
                     barh = f"h*0.12*{max(0.01,min(1,float(value)/100)):.3f}*min(1\\,max(0\\,(t-{start:.3f})/0.65))"
                     chain.append(f"drawbox=x={bxv}:y={byv}-({barh}):w={barw}:h={barh}:color={accent}@0.95:t=fill:enable='{enable}'")
+                    if j < len(visual_items):
+                        label_x = f"w*{(0.55+j*0.085):.3f}" if layout == "split" else f"w*{(0.12+j*0.19):.3f}"
+                        add_text(visual_items[j], label_x, "h*0.86" if layout != "split" else "h*0.82",
+                                 "h/52", f"bar_label_{j}_{i}", "white")
             if bullets:
                 by0="h*0.56" if layout=="split" else ("h*0.885" if layout=="lower" else "h*0.87")
                 for j,bullet in enumerate(bullets):
