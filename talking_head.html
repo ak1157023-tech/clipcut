@@ -37,6 +37,7 @@ input,select,textarea{width:100%;background:#0c1521;border:1px solid #34465a;bor
 <div class="timeline"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><b>Timeline</b><span class="muted" id="sceneCount">0 scenes</span></div><div class="ruler"><span>00:00</span><span style="float:right" id="durationLabel">00:00</span></div><div class="track"><span class="trackname">Video</span><div class="clips"><button class="clip" id="videoClip">Original video</button></div></div><div class="track"><span class="trackname">Graphics</span><div class="clips" id="timelineClips"></div></div><div class="track"><span class="trackname">Playhead</span><div style="flex:1"><div class="playhead" id="playhead"></div></div></div></div>
 <div class="transport"><button class="btn" id="addAtPlayhead">＋ Add at playhead</button><button class="btn" id="duplicate">Duplicate</button><button class="btn" id="delete">Delete selected</button><span class="muted">Each card is a separate editable timeline layer.</span></div>
 <div class="status" id="renderStatus"></div>
+<div id="outputPreview" class="section hidden" style="margin-top:4px"><h2>Finished video preview</h2><video id="renderedVideo" controls playsinline style="width:100%;max-height:65vh;background:#000;border:1px solid var(--line);border-radius:10px"></video><div class="btnrow"><a id="downloadRendered" class="btn primary" download="ClipCut-Motion-Graphics-Video.mp4" style="text-decoration:none">Download MP4</a></div></div>
 </main>
 <aside class="right">
 <div class="section"><h2>Layer Properties</h2><div class="muted" id="emptyProps">Select a graphic layer on the timeline or add a new one.</div><div id="props" class="hidden">
@@ -85,7 +86,9 @@ function sceneExport(){return scenes.map(({id,name,...s})=>s)}
 $("exportJson").onclick=()=>{$("json").value=JSON.stringify(sceneExport(),null,2);msg("jsonStatus","Project JSON exported to the box.")};
 $("applyJson").onclick=()=>{try{const a=JSON.parse($("json").value);if(!Array.isArray(a)||!a.length)throw Error("Paste a JSON array with at least one scene.");scenes=a.map((s,i)=>({...defaultScene(s.type||"title",Number(s.s)||0),...s,id:s.id||String(i+Date.now()),name:s.name||s.title||"Graphic "+(i+1),s:Number(s.s??s.start_time??0),e:Number(s.e??s.end_time??4)}));selected=0;draw();msg("jsonStatus",scenes.length+" scenes imported to timeline.")}catch(e){msg("jsonStatus",e.message,true)}};
 $("importJson").onchange=async e=>{const f=e.target.files[0];if(!f)return;$("json").value=await f.text();$("applyJson").click()};
-$("render").onclick=async()=>{if(!videoId||!scenes.length)return;$("render").disabled=true;msg("renderStatus","Rendering your motion graphics video. Please keep this page open…");msg("renderStatus2","FFmpeg is composing video, graphic layers and original audio…");try{const r=await api("/api/talking-head/build",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({video_id:videoId,scenes,quality:$("quality").value})});const blob=await r.blob(),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="ClipCut-Motion-Graphics-Video.mp4";a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);msg("renderStatus","Finished! Your MP4 download has started.");msg("renderStatus2","Export complete.")}catch(e){msg("renderStatus",e.message,true);msg("renderStatus2",e.message,true)}finally{$("render").disabled=false}};
+let renderedUrl=null;
+function showRenderedVideo(blob,filename){if(renderedUrl)URL.revokeObjectURL(renderedUrl);renderedUrl=URL.createObjectURL(blob);const panel=$("outputPreview"),player=$("renderedVideo"),link=$("downloadRendered");player.src=renderedUrl;link.href=renderedUrl;link.download=filename;panel.classList.remove("hidden");panel.scrollIntoView({behavior:"smooth",block:"nearest"});player.load();}
+$("render").onclick=async()=>{if(!videoId||!scenes.length)return;$("render").disabled=true;msg("renderStatus","Rendering your motion graphics video. Please keep this page open…");msg("renderStatus2","FFmpeg is composing video, graphic layers and original audio…");try{const r=await api("/api/talking-head/build",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({video_id:videoId,scenes,quality:$("quality").value})});const blob=await r.blob();showRenderedVideo(blob,"ClipCut-Motion-Graphics-Video.mp4");msg("renderStatus","Finished! Preview is ready below. Use Download MP4 to save it.");msg("renderStatus2","Export complete.")}catch(e){msg("renderStatus",e.message,true);msg("renderStatus2",e.message,true)}finally{$("render").disabled=false}};
 
 /* One-click AI automatic edit: transcribe -> AI scene plan -> render MP4. */
 (function(){
@@ -110,10 +113,8 @@ $("render").onclick=async()=>{if(!videoId||!scenes.length)return;$("render").dis
       scenes=plan.scenes; selected=-1; draw();
       say("3/3 · Rendering "+plan.count+" timed graphic scenes with your original video and audio…");
       const r=await api("/api/talking-head/build",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({video_id:videoId,scenes,quality:document.getElementById("quality").value})});
-      const blob=await r.blob(),url=URL.createObjectURL(blob),a=document.createElement("a");
-      a.href=url;a.download="ClipCut-Auto-Motion-Graphics.mp4";document.body.appendChild(a);a.click();a.remove();
-      setTimeout(()=>URL.revokeObjectURL(url),120000);
-      say("Done · Your automatically edited MP4 download has started.");
+      const blob=await r.blob();showRenderedVideo(blob,"ClipCut-Auto-Motion-Graphics.mp4");
+      say("Done · Your video preview is ready below. Tap Download MP4 to save it.");
       if(typeof msg==="function"){msg("renderStatus","Automatic edit complete.");msg("renderStatus2",plan.count+" graphic scenes rendered.");}
     }catch(e){say(e.message);note.classList.add("error")}
     finally{oldButton.disabled=false}
