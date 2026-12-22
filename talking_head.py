@@ -145,7 +145,7 @@ def auto_plan():
         payload = response.json()
         text_out = "".join(part.get("text", "") for candidate in payload.get("candidates", [])
                            for part in candidate.get("content", {}).get("parts", [])).strip()
-        text_out = re.sub(r"^```(?:json)?\\s*|\\s*```$", "", text_out, flags=re.I).strip()
+        text_out = re.sub(r"^```(?:json)?\s*|\s*```$", "", text_out, flags=re.I).strip()
         if text_out.startswith("{") and "[" in text_out:
             text_out = text_out[text_out.find("["):text_out.rfind("]") + 1]
         scenes = json.loads(text_out)
