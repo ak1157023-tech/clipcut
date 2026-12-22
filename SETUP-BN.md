@@ -1,7 +1,14 @@
-# ClipCut – Motion Graphics Video v3 (setup guide)
+# ClipCut – Motion Graphics Video v3.1 (setup guide)
 
 Ei update e tomar **Motion Graphics Video** tool ta video r moto sundor hoy: rounded speaker frame, icon card, highlight word, lower-third, stat/bar/steps/timeline, 4 ta style, fade/slide animation, whoosh sound.
 Tomar ager sob kichu (Gemini auto plan, ElevenLabs transcribe, `/motion-graphics-video` link, dashboard) ager moto-i kaj korbe.
+
+## 0) v3.1 e ki thik hoyeche (Render e crash hoyechilo)
+- Tomar Render service e **RAM matro 512 MB**. Ager version e render cholar somoy memory sesh hoye server **OOM kill** hoto, tai "Video expired" / "Request failed" ashto.
+- Ekhon render **alada process e** chole (crash korleo website mare na), ffmpeg er memory onek kom, ar 512 MB server e automatic **720p** e render hoy.
+- **Vertical (9:16) video** ekhon natively support kore: output o vertical (720×1280 ba 1080×1920) hoy. Ager version shob kichu landscape e crop korto.
+- Render cholar somoy "Exact card preview" thamiye rakha hoy (memory bachate); render shesh hole abar kaj kore.
+- Full HD (1080p) chaile Render plan upgrade koro (1 GB+ RAM), tahole 1080p auto chalu hobe.
 
 ## 1) Kon file gulo bodleche
 | File | Ki hoyeche |
@@ -42,6 +49,7 @@ Notun kono key **lagbe na**. Ja ache ta-i cholbe.
 | `PLAN_PROVIDER` | `gemini` ba `claude` force korte | Optional |
 | `TH_THREADS` | ffmpeg thread (default 2) | Optional |
 | `TH_MAX_BUILDS` | ekshathe koyta render (default 1) | Optional |
+| `TH_FORCE_1080` | `1` dile kom RAM e o 1080p allow kore (crash hote pare) | Optional, dorkar nei |
 
 Gemini busy (503) hole app nijei built-in planner diye cholbe, error diye atkabe na.
 
@@ -53,7 +61,7 @@ Gemini busy (503) hole app nijei built-in planner diye cholbe, error diye atkabe
    - Prothome edit korte chaile **Plan only** chapo, scene gulo thik kore **Render & Download MP4** chapo.
    - Nijer SRT thakle "Use my own SRT" e dao; tahole transcribe skip hoy.
 5. Timeline e kono card select korle **Exact card preview** e final design dekhte paro. Speaker mukh kete gele **Speaker framing** slider use koro.
-6. Prothom bar test e **720p + Fast** use koro; thik thakle 1080p.
+6. 512 MB server e render **720p** e hoy (auto). Bhalo plan hole 1080p o pabe.
 
 ### Scene layout
 - `lower`: full video r niche headline
@@ -71,7 +79,9 @@ Jodi Claude.ai theke JSON baanate chao: editor er **Download Claude Skill** diye
 | Bengali text vanga/ghar (□) | `fonts/` er 4 ta `.ttf` file ache kina dekho; Dockerfile replace hoyeche kina dekho |
 | "Video expired" | Server restart/idle holo; video abar upload koro |
 | Render onek slow | 720p + Fast use koro, ba Render plan upgrade koro (RAM/CPU) |
-| Out of memory / render atke jay | Render er bhalo plan lagbe; `TH_THREADS=1` dite paro |
+| "ran out of memory" message | 720p + Fast use koro; Full HD er jonno Render plan 1 GB+ RAM e upgrade koro |
+| "A render is running. Previews are paused" | Render shesh howa porjonto opekkha koro (memory bachate) |
+| Server restart hoye video muche gese | Video abar upload koro; 720p diye render koro |
 | "ElevenLabs is not configured" | `ELEVENLABS_API_KEY` dao, ba `.srt` dao |
 | Preview ashche na | Video upload shesh hoyeche kina dekho; page refresh koro |
 | Card er upor speaker mukh kete jay | Speaker framing er left/right ar top/bottom slider din |

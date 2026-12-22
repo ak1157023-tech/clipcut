@@ -4,7 +4,7 @@ Flow: upload video -> subtitles (ElevenLabs / your own .srt) -> AI scene plan
 (Gemini, Claude or the built-in planner) -> edit + exact preview -> FFmpeg render.
 Everything works with zero API keys if you provide an SRT (built-in planner).
 """
-import io, json, os, re, shutil, subprocess, tempfile, threading, time, uuid
+import io, json, os, re, shutil, signal, subprocess, sys, tempfile, threading, time, uuid
 from pathlib import Path
 
 import requests
@@ -19,6 +19,25 @@ _ALLOWED = {".mp4", ".mov", ".mkv", ".webm", ".m4v", ".avi"}
 _BUILD_SLOTS = threading.Semaphore(int(os.environ.get("TH_MAX_BUILDS", "1")))
 FPS = 30
 _HEX = re.compile(r"#[0-9a-fA-F]{6}$")
+
+
+def mem_limit_mb():
+    """Container memory limit in MB (Render: 512 on the small plan). TH_MEM_MB overrides; None if unknown."""
+    v = os.environ.get("TH_MEM_MB", "").strip()
+    if v.isdigit(): return int(v)
+    for path in ("/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"):
+        try:
+            raw = open(path).read().strip()
+            if raw.isdigit() and int(raw) < 1 << 50: return int(raw) // (1024 * 1024)
+        except OSError: pass
+    return None
+
+
+def low_memory():
+    m = mem_limit_mb(); return bool(m and m < 1024)
+
+
+def max_res(): return 720 if (low_memory() and os.environ.get("TH_FORCE_1080") != "1") else 1080
 
 
 class PlanError(Exception):
@@ -342,7 +361,7 @@ def skill():
 def config():
     pv = providers()
     return jsonify(elevenlabs=bool(os.environ.get("ELEVENLABS_API_KEY", "").strip()), gemini=pv["gemini"], claude=pv["claude"],
-                   styles=[{"id": k, "label": v["label"]} for k, v in R.STYLES.items()], layouts=list(R.LAYOUTS), icons=list(R.ICONS))
+                   styles=[{"id": k, "label": v["label"]} for k, v in R.STYLES.items()], layouts=list(R.LAYOUTS), icons=list(R.ICONS), max_res=max_res(), mem_mb=mem_limit_mb())
 
 
 @talking_head_bp.post("/api/talking-head/upload")
@@ -361,7 +380,7 @@ def upload():
         if duration > 7200: raise ValueError("Motion Graphics Video supports videos up to 2 hours.")
         vid = uuid.uuid4().hex
         with _LOCK: _FILES[vid] = dict(path=path, folder=folder, name=os.path.basename(f.filename), duration=duration, info=info, t=time.time())
-        return jsonify(video_id=vid, filename=os.path.basename(f.filename), duration=round(duration, 2), size=size, width=info["w"], height=info["h"], audio=info["audio"])
+        return jsonify(video_id=vid, filename=os.path.basename(f.filename), duration=round(duration, 2), size=size, width=info["w"], height=info["h"], audio=info["audio"], portrait=R.is_portrait(info))
     except ValueError as e:
         shutil.rmtree(folder, ignore_errors=True); return jsonify(error=str(e)), 400
     except Exception:
@@ -428,20 +447,24 @@ def auto_plan():
 
 def _opts(b):
     f = lambda k, d, lo, hi: max(lo, min(hi, float(b.get(k, d) if b.get(k) not in (None, "") else d)))
-    return dict(style=str(b.get("style") or "modern"), res=720 if str(b.get("res") or b.get("quality_res")) == "720" else 1080,
-                quality=b.get("speed") if b.get("speed") in ("fast", "balanced", "quality") else "balanced", sfx=bool(b.get("sfx", True)),
-                zoom=f("zoom", 1.25, 1.0, 2.2), fx=f("fx", 0.5, 0, 1), fy=f("fy", 0.4, 0, 1), threads=int(os.environ.get("TH_THREADS", "2")))
+    res = 720 if str(b.get("res") or "") == "720" else 1080
+    if res > max_res(): res = max_res()
+    threads = int(os.environ.get("TH_THREADS", "1" if low_memory() else "2"))
+    return dict(style=str(b.get("style") or "modern"), res=res, quality=b.get("speed") if b.get("speed") in ("fast", "balanced", "quality") else "balanced",
+                sfx=bool(b.get("sfx", True)), zoom=f("zoom", 1.25, 1.0, 2.2), fx=f("fx", 0.5, 0, 1), fy=f("fy", 0.4, 0, 1), threads=threads)
 
 
 @talking_head_bp.post("/api/talking-head/preview")
 def preview():
     b = request.get_json(silent=True) or {}; item = _item(b.get("video_id"))
     if not item: return jsonify(error="Video expired. Please upload it again."), 404
+    if low_memory() and any(j["status"] == "running" for j in _JOBS.values()):
+        return jsonify(error="A render is running. Previews are paused to save memory; they come back when it finishes."), 409
     try:
         raw = dict(b.get("scene") or {}); raw.setdefault("s", 0)
         if not raw.get("e"): raw["e"] = float(raw.get("s") or 0) + 3
         sc = normalize([raw], item["duration"] + 5)[0]
-        o = _opts(b); W, H = 1280, 720; t = b.get("t"); t = float(t) if t not in (None, "") else sc["s"] + (sc["e"] - sc["s"]) * 0.6
+        o = _opts(b); W, H = (720, 1280) if R.is_portrait(item["info"]) else (1280, 720); t = b.get("t"); t = float(t) if t not in (None, "") else sc["s"] + (sc["e"] - sc["s"]) * 0.6
         t = min(max(0, t), max(0, item["duration"] - 0.1)); out = os.path.join(item["folder"], f"pv_{uuid.uuid4().hex[:6]}.jpg")
         frame = R.frame_at(item["path"], t, W, H, out); layers = R.build_layers(sc, o["style"], W, H)
         img = R.compose_still(frame, layers, o, W, H); buf = io.BytesIO(); img.save(buf, "JPEG", quality=88); buf.seek(0)
@@ -454,19 +477,35 @@ def preview():
 
 
 def _run_job(jid, item, scenes, opts):
+    """Render in a separate process: if it ever runs out of memory only that process dies, never the website."""
     job = _JOBS[jid]
     try:
         job.update(status="queued", msg="Waiting for a free render slot…")
         with _BUILD_SLOTS:
             if job.get("cancel"): job.update(status="cancelled", msg="Cancelled"); return
             job.update(status="running", msg="Starting…")
-            out = os.path.join(job["folder"], "ClipCut-Motion-Graphics-Video.mp4")
-            R.render_video(item["path"], scenes, opts, out, job["folder"], progress=lambda f, m="": job.update(progress=round(f, 3), msg=m), cancel=lambda: job.get("cancel"))
-            job.update(status="done", progress=1.0, msg="Your motion graphics video is ready.", path=out)
+            out = os.path.join(job["folder"], "ClipCut-Motion-Graphics-Video.mp4"); spec = os.path.join(job["folder"], "job.json")
+            json.dump(dict(src=item["path"], scenes=scenes, opts=opts, out=out, workdir=job["folder"]), open(spec, "w", encoding="utf-8"))
+            proc = subprocess.Popen([sys.executable, os.path.join(HERE, "th_render.py"), spec], cwd=HERE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
+            job["proc"] = proc; err = ""
+            for line in proc.stdout:
+                line = line.strip()
+                if line.startswith("P "):
+                    parts = line.split(" ", 2)
+                    try: job.update(progress=round(float(parts[1]), 3), msg=parts[2] if len(parts) > 2 else "")
+                    except (ValueError, IndexError): pass
+                elif line.startswith("E "): err = line[2:]
+            rc = proc.wait(); job.pop("proc", None)
+            if job.get("cancel"): job.update(status="cancelled", msg="Cancelled")
+            elif rc == 0 and os.path.isfile(out): job.update(status="done", progress=1.0, msg="Your motion graphics video is ready.", path=out)
+            elif rc in (-9, 137) or "Out of memory" in err:
+                job.update(status="error", msg="The server ran out of memory while rendering. Choose 720p + Fast, or upgrade your Render plan (1 GB+ RAM) for Full HD.")
+            else:
+                current_app.logger.error("Motion Graphics render error (rc=%s): %s", rc, err)
+                job.update(status="error", msg="Video rendering failed. Check scene timing and try 720p / Fast.")
     except Exception as e:
-        cancelled = "Cancelled" in str(e)
-        if not cancelled: current_app.logger.error("Motion Graphics render error: %s", e)
-        job.update(status="cancelled" if cancelled else "error", msg="Cancelled" if cancelled else "Video rendering failed. Check scene timing and try 720p / Fast.")
+        current_app.logger.error("Motion Graphics job crashed: %s", e)
+        job.update(status="error", msg="Video rendering failed. Please try again with 720p / Fast.")
 
 
 @talking_head_bp.post("/api/talking-head/build")
@@ -495,7 +534,11 @@ def job_status(jid):
 @talking_head_bp.post("/api/talking-head/jobs/<jid>/cancel")
 def job_cancel(jid):
     j = _JOBS.get(jid)
-    if j: j["cancel"] = True
+    if j:
+        j["cancel"] = True; proc = j.get("proc")
+        if proc and proc.poll() is None:
+            try: os.killpg(proc.pid, signal.SIGTERM)
+            except (OSError, ProcessLookupError): pass
     return jsonify(ok=True)
 
 

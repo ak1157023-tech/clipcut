@@ -4,7 +4,7 @@ Draws Bengali-ready motion cards with Pillow (RAQM shaping) and composes them ov
 speaker video with FFmpeg: rounded speaker window, icon badges, highlighted headlines,
 info cards, lower-thirds, fades/slides and synthesized whoosh sound effects.
 """
-import json, math, os, re, shutil, subprocess, wave
+import json, math, os, re, shutil, subprocess, sys, wave
 from functools import lru_cache
 
 import numpy as np
@@ -59,43 +59,62 @@ def get_font(weight, size):
 
 # ----------------------------------------------------------------------------- geometry
 def geometry(layout, W, H):
+    if H > W:  # portrait 9:16: speaker window and text are stacked vertically
+        k = W / 1080.0; sc = lambda *v: tuple(int(round(x * k)) for x in v)
+        if layout == "split": win = sc(60, 100, 960, 860); vr = (1000, 1840)
+        elif layout == "split_right": win = sc(60, 980, 960, 840); vr = (80, 960)
+        elif layout == "full": win = sc(220, 1250, 640, 640); vr = (100, 1220)
+        else: win = None; vr = (0, 1920)
+        col = (int(70 * k), int(1010 * k)); vr = (int(vr[0] * k), int(vr[1] * k))
+        if win: win = tuple(int(v) // 2 * 2 for v in win)
+        return dict(win=win, col=col, vr=vr, radius=int(44 * k), border=max(3, int(7 * k)), k=k * 1.15, portrait=True)  # k scales text; windows already sized
     k = H / 1080.0
-    s = lambda *v: tuple(int(round(x * k)) for x in v)
+    s_ = lambda *v: tuple(int(round(x * k)) for x in v)
     kx = W / 1920.0
     if layout == "split":
-        win = s(110, 90, 640, 900); col = (int(840 * kx), int(1810 * kx))
+        win = s_(110, 90, 640, 900); col = (int(840 * kx), int(1810 * kx))
     elif layout == "split_right":
-        win = s(1170, 90, 640, 900); col = (int(110 * kx), int(1100 * kx))
+        win = s_(1170, 90, 640, 900); col = (int(110 * kx), int(1100 * kx))
     elif layout == "full":
-        win = s(1400, 760, 440, 248); col = (int(160 * kx), int(1760 * kx))
+        win = s_(1400, 760, 440, 248); col = (int(160 * kx), int(1760 * kx))
     else:  # lower
         win = None; col = (int(110 * kx), int(1500 * kx))
     if win: win = tuple(int(v) // 2 * 2 for v in win)  # yuva420p needs even sizes
-    return dict(win=win, col=col, radius=int(44 * k), border=max(3, int(7 * k)), k=k)
+    return dict(win=win, col=col, vr=(0, H), radius=int(44 * k), border=max(3, int(7 * k)), k=k, portrait=False)
+
+
+def is_portrait(info): return info["h"] > info["w"] * 1.05
 
 
 # ----------------------------------------------------------------------------- backgrounds
 def gradient(W, H, c1, c2):
     a, b = np.array(rgb(c1)[:3], np.float32), np.array(rgb(c2)[:3], np.float32)
-    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
-    t = np.clip((xx / W * 0.45 + yy / H * 0.55), 0, 1)[..., None]
-    return Image.fromarray((a * (1 - t) + b * t).astype(np.uint8), "RGB")
+    t = (np.arange(W, dtype=np.float32) / W * 0.45)[None, :] + (np.arange(H, dtype=np.float32) / H * 0.55)[:, None]
+    np.clip(t, 0, 1, out=t); out = np.empty((H, W, 3), np.uint8)
+    for c in range(3): out[..., c] = (a[c] * (1 - t) + b[c] * t).astype(np.uint8)
+    return Image.fromarray(out, "RGB")
+
+
+_BG_CACHE = {}
 
 
 def background(st, W, H):
-    img = gradient(W, H, *st["bg"]).convert("RGBA")
+    key = (st["label"], W, H)
+    if key in _BG_CACHE: return _BG_CACHE[key].copy()
+    m = min(W, H); img = gradient(W, H, *st["bg"]).convert("RGBA")
     for fx, fy, fr, col, alpha in st["blobs"]:
-        layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-        r = int(fr * H)
+        layer = Image.new("RGBA", (W, H), (0, 0, 0, 0)); r = int(fr * m)
         ImageDraw.Draw(layer).ellipse((fx * W - r, fy * H - r, fx * W + r, fy * H + r), fill=rgb(col, alpha))
-        img = Image.alpha_composite(img, layer.filter(ImageFilter.GaussianBlur(r * 0.45)))
-    # soft dotted texture for depth
+        img = Image.alpha_composite(img, layer.filter(ImageFilter.GaussianBlur(r * 0.45))); del layer
     dots = Image.new("RGBA", (W, H), (0, 0, 0, 0)); dd = ImageDraw.Draw(dots)
-    step = max(36, H // 18); ink = (255, 255, 255, 26) if st["dark"] else (20, 30, 70, 14)
+    step = max(36, m // 18); ink = (255, 255, 255, 26) if st["dark"] else (20, 30, 70, 14)
     for y in range(step // 2, H, step):
         for x in range(step // 2, W, step):
             dd.ellipse((x - 2, y - 2, x + 2, y + 2), fill=ink)
-    return Image.alpha_composite(img, dots)
+    img = Image.alpha_composite(img, dots); del dots
+    if len(_BG_CACHE) >= 2: _BG_CACHE.clear()
+    _BG_CACHE[key] = img
+    return img.copy()
 
 
 def rounded_mask(w, h, r, scale=3):
@@ -311,11 +330,11 @@ def build_layers(sc, style, W, H):
     cx = (x0 + x1) // 2; centered = layout in ("split_right", "full")
     stat = str(sc.get("stat_value") or "") if sc.get("visual_type") == "stat" else ""
     rows = rows_of(sc); compact = bool(rows or stat)
-    big_icon = centered and not stat; head_w = cw if not centered else min(cw, int(1300 * W / 1920))
+    big_icon = centered and not stat; head_w = cw if (not centered or geo["portrait"]) else min(cw, int(1300 * W / 1920))
     f, lines = fit_headline(title, head_w, k, top=(64 if stat else (84 if compact else (100 if layout != "full" else 108))), bottom=48 if compact else 54, max_lines=2 if compact else 3)
     lh = int(f.size * 1.34); sf = get_font("medium", int(40 * k))
     sub_lines = wrap(sub, sf, cw - (int(150 * k) if (icon and not big_icon) else int(70 * k)))[: (1 if compact else 2)] if sub else []
-    isz = int(((200 if layout == "split_right" else 220) if compact else (250 if layout == "split_right" else 300)) * k) if big_icon else 0
+    isz = int((((170 if layout == "split_right" else 200) if compact else (210 if layout == "split_right" else 260)) if geo["portrait"] else ((200 if layout == "split_right" else 220) if compact else (250 if layout == "split_right" else 300))) * k) if big_icon else 0
     sfont = None
     if stat:
         for size in range(int(170 * k), int(70 * k), -int(6 * k)):
@@ -330,7 +349,7 @@ def build_layers(sc, style, W, H):
     rh = int((62 if (rows and rows[0] == "bullets") else 70) * k) if rows else 0
     if rows: parts.append(("rows", rh * len(rows[1]) + 14 * k))
     total = sum(h for _, h in parts)
-    y = max(int(46 * k), (H - total) / 2 - (24 * k if layout == "full" else 0))
+    v0, v1 = geo["vr"]; y = max(v0 + int(40 * k), v0 + ((v1 - v0) - total) / 2 - (24 * k if (layout == "full" and not geo["portrait"]) else 0))
     for kind, h in parts:
         if kind == "icon":
             txt.alpha_composite(icon_badge(icon, isz, st, big=True), (cx - isz // 2, int(y)))
@@ -361,7 +380,7 @@ def build_layers(sc, style, W, H):
                 yy = y + 18 * k
                 for ln in sub_lines: d.text((tx, yy), ln, font=sf, fill=rgb(st["card_ink"])); yy += int(54 * k)
         elif kind == "rows":
-            draw_rows(txt, d, rows[0], rows[1], rows[2], x0 if not centered else 0, int(y + 8 * k), st, k, centered=centered, cx=cx, maxw=int(min(cw, 900 * W / 1920)))
+            draw_rows(txt, d, rows[0], rows[1], rows[2], x0 if not centered else 0, int(y + 8 * k), st, k, centered=centered, cx=cx, maxw=(cw if geo["portrait"] else int(min(cw, 900 * W / 1920))))
         y += h
     return dict(bg=bg, text=txt, win=win, geo=geo, layout=layout)
 
@@ -387,22 +406,25 @@ def compose_still(frame, layers, opts, W, H):
 
 
 # ----------------------------------------------------------------------------- sound effects
-def make_sfx(path, duration, times, gain=0.5, sr=44100):
+def make_sfx(path, duration, times, gain=0.5, sr=22050):
+    """Whoosh track written in 10-second chunks so memory stays tiny even for long videos."""
     rng = np.random.default_rng(11); L = int(0.62 * sr); t = np.arange(L) / sr
     noise = rng.standard_normal(L).astype(np.float32); out = np.zeros(L, np.float32); y = 0.0
-    for i in range(L):  # swept one-pole low-pass → "whoosh"
-        a = 0.015 + 0.55 * (i / L) ** 2
+    for i in range(L):  # swept one-pole low-pass -> whoosh
+        a = 0.03 + 0.7 * (i / L) ** 2
         y += a * (noise[i] - y); out[i] = y
     env = np.sin(np.pi * np.clip(t / 0.62, 0, 1)) ** 2.2
     whoosh = out * env; whoosh /= (np.abs(whoosh).max() + 1e-9)
-    tick = np.sin(2 * np.pi * 180 * t) * np.exp(-t * 18) * 0.35
-    snd = (whoosh * 0.8 + tick).astype(np.float32)
-    n = int((duration + 2) * sr); buf = np.zeros(n, np.float32)
-    for tm in times:
-        i = int(max(0, tm - 0.12) * sr); seg = snd[: max(0, min(L, n - i))]; buf[i:i + len(seg)] += seg * gain
-    buf = np.clip(buf, -1, 1)
+    snd = (whoosh * 0.8 + np.sin(2 * np.pi * 180 * t) * np.exp(-t * 18) * 0.35).astype(np.float32) * gain
+    starts = sorted(int(max(0, tm - 0.12) * sr) for tm in times); total = int((duration + 1) * sr); chunk = sr * 10
     with wave.open(path, "wb") as w:
-        w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr); w.writeframes((buf * 32000).astype(np.int16).tobytes())
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr)
+        for c0 in range(0, total, chunk):
+            c1 = min(total, c0 + chunk); buf = np.zeros(c1 - c0, np.float32)
+            for st_ in starts:
+                if st_ + L <= c0 or st_ >= c1: continue
+                a0, a1 = max(st_, c0), min(st_ + L, c1); buf[a0 - c0:a1 - c0] += snd[a0 - st_:a1 - st_]
+            w.writeframes((np.clip(buf, -1, 1) * 32000).astype(np.int16).tobytes())
 
 
 # ----------------------------------------------------------------------------- video info + render
@@ -419,15 +441,30 @@ def frame_at(src, t, W, H, out):
     return Image.open(out).convert("RGB")
 
 
+def _even(v): return max(2, int(v) // 2 * 2)
+
+
+def cover_filter(sw, sh, W, H):
+    """Crop the source to the output aspect (centre) first, then scale: avoids huge intermediate frames."""
+    if sw == W and sh == H: return ""
+    if sw * H > sh * W: cw, ch = _even(sh * W / H), sh
+    else: cw, ch = sw, _even(sw * H / W)
+    cx, cy = _even((sw - cw) / 2) if sw > cw else 0, _even((sh - ch) / 2) if sh > ch else 0
+    return f",crop={cw}:{ch}:{cx}:{cy},scale={W}:{H}:flags=bicubic"
+
+
 def render_video(src, scenes, opts, out_path, workdir, progress=lambda f, m="": None, cancel=lambda: False):
-    info = probe(src); res = int(opts.get("res", 1080)); H = 720 if res == 720 else 1080; W = 1280 if H == 720 else 1920
-    fps = 30; dur = info["dur"]; total_frames = int(math.floor(dur * fps))
+    info = probe(src); res = int(opts.get("res", 1080)); portrait = is_portrait(info)
+    if portrait: W, H = (720, 1280) if res == 720 else (1080, 1920)
+    else: W, H = (1280, 720) if res == 720 else (1920, 1080)
+    fps = 30; dur = info["dur"]; total_frames = int(math.floor(dur * fps)); threads = max(1, int(opts.get("threads", 1)))
     preset = {"fast": "ultrafast", "balanced": "veryfast", "quality": "medium"}.get(opts.get("quality", "balanced"), "veryfast")
     crf = {"fast": 25, "balanced": 21, "quality": 18}.get(opts.get("quality", "balanced"), 21)
     enc = ["-c:v", "libx264", "-preset", preset, "-crf", str(crf), "-pix_fmt", "yuv420p", "-r", str(fps), "-g", str(fps * 2),
-           "-keyint_min", str(fps * 2), "-sc_threshold", "0", "-threads", str(opts.get("threads", 2)), "-an"]
+           "-keyint_min", str(fps * 2), "-sc_threshold", "0", "-threads", str(threads), "-an"]
     zoom, fx, fy = float(opts.get("zoom", 1.25)), float(opts.get("fx", 0.5)), float(opts.get("fy", 0.4))
-    style = opts.get("style", "modern")
+    style = opts.get("style", "modern"); sw, sh = info["w"], info["h"]
+    base_flt = f"[0:v]fps={fps}{cover_filter(sw, sh, W, H)},setsar=1"
     # ---- timeline in frames
     cards = []
     for sc in scenes:
@@ -445,54 +482,71 @@ def render_video(src, scenes, opts, out_path, workdir, progress=lambda f, m="": 
         if cancel(): raise RuntimeError("Cancelled")
         progress(0.04 + 0.86 * i / n, f"Rendering part {i + 1}/{n}")
         seg = os.path.join(workdir, f"seg_{i:03d}.mp4"); segs.append(seg); frames = b - a; d = frames / fps
-        cmd = ["ffmpeg", "-v", "error", "-y", "-ss", f"{a / fps:.4f}", "-i", src]
-        base = f"[0:v]fps={fps},scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1"
+        cmd = ["ffmpeg", "-v", "error", "-y", "-filter_threads", "1", "-filter_complex_threads", "1", "-threads", str(threads), "-ss", f"{a / fps:.4f}", "-i", src]
         if sc is None:
-            cmd += ["-filter_complex", base + "[v]", "-map", "[v]"]
+            cmd += ["-filter_complex", base_flt + "[v]", "-map", "[v]"]
         else:
-            L = build_layers(sc, style, W, H); fi = 1; flt = [base + "[base]"]
+            L = build_layers(sc, style, W, H); flt = [base_flt + "[base]"]
             bgp = os.path.join(workdir, f"bg_{i:03d}.png"); L["bg"].save(bgp); txp = os.path.join(workdir, f"tx_{i:03d}.png"); L["text"].save(txp)
+            win, geo_r, lay = L["win"], L["geo"]["radius"], L["layout"]; del L
             loop = ["-loop", "1", "-framerate", str(fps), "-t", f"{d:.4f}"]
             cmd += loop + ["-i", bgp] + loop + ["-i", txp]
             fo = max(0.1, min(0.3, d / 4)); ti = 0.32 if d > 1.6 else 0.15
             flt.append(f"[1:v]format=yuva420p,fade=t=in:st=0:d=0.35:alpha=1,fade=t=out:st={d - 0.3:.3f}:d=0.3:alpha=1[bgf]")
             flt.append(f"[2:v]format=yuva420p,fade=t=in:st={ti}:d=0.4:alpha=1,fade=t=out:st={d - fo:.3f}:d={fo:.3f}:alpha=1[txf]")
             last = "[base]"; flt.append(f"{last}[bgf]overlay=0:0:format=auto[o1]"); last = "[o1]"
-            if L["win"]:
-                x, y, w, h = L["win"]; mp = os.path.join(workdir, f"mk_{i:03d}.png"); rounded_mask(w, h, L["geo"]["radius"]).save(mp)
+            if win:
+                x, y, w, h = win; mp = os.path.join(workdir, f"mk_{i:03d}.png"); rounded_mask(w, h, geo_r).save(mp)
                 cmd += loop + ["-i", mp]
-                f_ = max(w / info["w"], h / info["h"]) * max(1.0, zoom); nw, nh = int(info["w"] * f_) + 2, int(info["h"] * f_) + 2
-                cx_, cy_ = int((nw - w) * min(1, max(0, fx))), int((nh - h) * min(1, max(0, fy)))
-                flt.append(f"[0:v]fps={fps},scale={nw}:{nh},crop={w}:{h}:{cx_}:{cy_},format=yuva420p[sv]")
+                f_ = max(w / sw, h / sh) * max(1.0, zoom); cwid, chei = min(sw, _even(w / f_)), min(sh, _even(h / f_))
+                cx_, cy_ = int((sw - cwid) * min(1, max(0, fx))), int((sh - chei) * min(1, max(0, fy)))
+                flt.append(f"[0:v]fps={fps},crop={cwid}:{chei}:{cx_}:{cy_},scale={w}:{h}:flags=bicubic,format=yuva420p[sv]")
                 flt.append("[3:v]format=gray[mk]"); flt.append("[sv][mk]alphamerge[svm]")
                 flt.append(f"[svm]fade=t=in:st=0.08:d=0.4:alpha=1,fade=t=out:st={d - 0.3:.3f}:d=0.3:alpha=1[win]")
-                sgn = "-" if sc.get("layout") != "split_right" else "+"
-                if sc.get("layout") == "full": slide = f"y='{y}+50*pow(max(0,1-(t-0.08)/0.55),3)'"; xx = str(x)
-                else: xx = f"'{x}{sgn}70*pow(max(0,1-(t-0.08)/0.55),3)'"; slide = f"y={y}"
+                slide_amt = 70 if not portrait else 90
+                if lay == "full" or portrait:
+                    sgn = "+"
+                    xx = str(x); slide = f"y='{y}{sgn}{slide_amt}*pow(max(0,1-(t-0.08)/0.55),3)'"
+                else:
+                    sgn = "-" if lay != "split_right" else "+"; xx = f"'{x}{sgn}{slide_amt}*pow(max(0,1-(t-0.08)/0.55),3)'"; slide = f"y={y}"
                 flt.append(f"{last}[win]overlay=x={xx}:{slide}:format=auto[o2]"); last = "[o2]"
             flt.append(f"{last}[txf]overlay=x=0:y='46*pow(max(0,1-(t-{ti})/0.55),3)':format=auto[v]")
             cmd += ["-filter_complex", ";".join(flt), "-map", "[v]"]
         cmd += enc + ["-frames:v", str(frames), seg]
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=max(300, int(d * 40)))
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=max(300, int(d * 60)))
         for tmp in (f"bg_{i:03d}.png", f"tx_{i:03d}.png", f"mk_{i:03d}.png"):
             try: os.remove(os.path.join(workdir, tmp))
             except OSError: pass
-        if r.returncode or not os.path.isfile(seg): raise RuntimeError("FFmpeg failed: " + (r.stderr or "")[-600:])
+        if r.returncode or not os.path.isfile(seg): raise RuntimeError(("Out of memory" if r.returncode in (-9, 137) else "FFmpeg failed: " + (r.stderr or "")[-500:]))
     # ---- audio: original + whoosh sfx
     progress(0.92, "Mixing audio")
-    lst = os.path.join(workdir, "list.txt"); open(lst, "w").write("".join(f"file '{s}'\n" for s in segs))
+    lst = os.path.join(workdir, "list.txt"); open(lst, "w").write("".join(f"file '{s_}'\n" for s_ in segs))
     sfx = os.path.join(workdir, "sfx.wav"); use_sfx = bool(opts.get("sfx", True)) and cards
     if use_sfx: make_sfx(sfx, dur, [a / fps for a, b, sc in timeline if sc], gain=float(opts.get("sfx_gain", 0.55)))
-    cmd = ["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", lst, "-i", src]
+    cmd = ["ffmpeg", "-v", "error", "-y", "-threads", "1", "-f", "concat", "-safe", "0", "-i", lst, "-i", src]
     if use_sfx: cmd += ["-i", sfx]
     if info["audio"] and use_sfx: cmd += ["-filter_complex", "[1:a][2:a]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[a]", "-map", "0:v", "-map", "[a]"]
     elif info["audio"]: cmd += ["-map", "0:v", "-map", "1:a:0"]
     elif use_sfx: cmd += ["-map", "0:v", "-map", "2:a"]
     else: cmd += ["-map", "0:v"]
-    cmd += ["-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", out_path]
-    r = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
-    if r.returncode or not os.path.isfile(out_path): raise RuntimeError("Final mux failed: " + (r.stderr or "")[-600:])
+    cmd += ["-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-shortest", "-movflags", "+faststart", out_path]
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=1200)
+    if r.returncode or not os.path.isfile(out_path): raise RuntimeError("Final mux failed: " + (r.stderr or "")[-400:])
     for sg in segs:
         try: os.remove(sg)
         except OSError: pass
     progress(1.0, "Done"); return out_path
+
+
+def _cli(path):
+    """Run one render job in its own process (so a crash can never take the website down)."""
+    job = json.load(open(path, encoding="utf-8"))
+    def prog(f, m=""): print(f"P {f:.3f} {m}", flush=True)
+    try:
+        render_video(job["src"], job["scenes"], job["opts"], job["out"], job["workdir"], progress=prog); print("OK", flush=True); return 0
+    except Exception as e:
+        print("E " + str(e)[-400:].replace("\n", " "), flush=True); return 1
+
+
+if __name__ == "__main__":
+    sys.exit(_cli(sys.argv[1]))
