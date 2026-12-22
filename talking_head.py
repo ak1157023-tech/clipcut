@@ -134,16 +134,37 @@ def auto_plan():
         "Never invent facts, numbers, dates, or statistics. Keep every time within video duration. Video duration: " + str(round(duration, 2)) + " seconds. Transcript:\\n" + transcript
     )
     try:
-        response = requests.post(
-            "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
-            params={"key": key},
-            json={"contents":[{"parts":[{"text":prompt}]}],
-                  "generationConfig":{"responseMimeType":"application/json","temperature":0.35,"maxOutputTokens":8192}},
-            timeout=(20, 180)
-        )
+        endpoint = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent"
+        request_body = {"contents":[{"parts":[{"text":prompt}]}],
+                        "generationConfig":{"responseMimeType":"application/json","temperature":0.35,"maxOutputTokens":8192}}
+        response = None
+        # Gemini can temporarily return 503 UNAVAILABLE during capacity spikes.
+        # Retry transient provider errors with bounded exponential backoff.
+        for attempt in range(4):
+            response = requests.post(endpoint, params={"key": key}, json=request_body, timeout=(20, 180))
+            if response.status_code not in (429, 500, 502, 503, 504) or attempt == 3:
+                break
+            retry_after = response.headers.get("Retry-After", "")
+            try:
+                wait_seconds = min(20, max(2, float(retry_after)))
+            except (TypeError, ValueError):
+                wait_seconds = 2 ** (attempt + 1)
+            current_app.logger.warning("Gemini auto-plan transient HTTP %s; retry %s/3 in %ss",
+                                       response.status_code, attempt + 1, wait_seconds)
+            import time
+            time.sleep(wait_seconds)
         if response.status_code >= 400:
-            current_app.logger.warning("Gemini auto-plan returned %s: %s", response.status_code, (response.text or "")[:1000])
-            return jsonify(error="AI scene planning failed. Check the Gemini API key and API quota."), 502
+            detail = (response.text or "")[:1000]
+            current_app.logger.warning("Gemini auto-plan failed after retries: HTTP %s: %s", response.status_code, detail)
+            try:
+                provider_message = response.json().get("error", {}).get("message", "")
+            except (ValueError, AttributeError):
+                provider_message = ""
+            if response.status_code == 503:
+                return jsonify(error="Gemini is temporarily busy (503). Your API key is configured. Please wait 30–60 seconds and tap Auto Create Video again."), 503
+            if response.status_code == 429:
+                return jsonify(error="Gemini API quota or rate limit reached (429). Check your Google AI Studio usage limits."), 429
+            return jsonify(error="Gemini scene planning failed (HTTP %s). %s" % (response.status_code, provider_message[:240])), 502
         payload = response.json()
         text_out = "".join(part.get("text", "") for candidate in payload.get("candidates", [])
                            for part in candidate.get("content", {}).get("parts", [])).strip()
