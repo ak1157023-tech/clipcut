@@ -27,8 +27,7 @@ input,select,textarea{width:100%;background:#0c1521;border:1px solid #34465a;bor
 <div class="section"><h2>2. Add graphics</h2><div class="toolgrid">
 <button class="tool" data-add="title"><b>T</b>Title</button><button class="tool" data-add="lower"><b>▰</b>Lower Third</button><button class="tool" data-add="split"><b>◧</b>Info Card</button><button class="tool" data-add="bullets"><b>☷</b>Bullet List</button><button class="tool" data-add="stat"><b>№</b>Big Stat</button><button class="tool" data-add="quote"><b>❞</b>Quote</button><button class="tool" data-add="callout"><b>✦</b>Callout</button><button class="tool" data-add="chapter"><b>▤</b>Chapter</button>
 </div><div class="muted" style="margin-top:8px">Select a graphic to change its text, timing, layout and style.</div></div>
-<div class="section"><h2>3. AI workflow</h2><label for="language">Speech language</label><select id="language"><option value="auto">Auto detect</option><option value="ben">Bengali</option><option value="eng">English</option></select><button class="btn primary" id="srtBtn" disabled style="width:100%;margin-top:8px">Generate Auto SRT</button><div class="status" id="srtStatus"></div><textarea id="srt" placeholder="SRT transcript appears here..."></textarea><div class="btnrow"><button class="btn" id="copyPrompt" disabled>Copy Claude Prompt + SRT</button></div><div class="muted">Download the Skill, attach it in Claude, paste the prompt and import Claude's JSON result below.</div></div>
-<div class="section"><h2>4. Project JSON</h2><button class="btn" id="exportJson" style="width:100%">Export JSON</button><label class="drop" style="margin-top:7px">Import JSON<input id="importJson" type="file" accept=".json,application/json"></label><textarea id="json" placeholder="Paste Claude JSON scene array here..."></textarea><button class="btn" id="applyJson" style="width:100%;margin-top:7px">Apply JSON to Timeline</button><div class="status" id="jsonStatus"></div></div>
+<div class="section"><h2>3. AI Auto Editor</h2><div class="muted">ClipCut will transcribe your speech, understand the story, plan timed graphics and render the final MP4. No SRT, Claude or manual JSON needed.</div><label for="language">Speech language</label><select id="language"><option value="auto">Auto detect</option><option value="ben">Bengali</option><option value="eng">English</option></select><button class="btn primary" id="autoCreate" disabled style="width:100%;margin-top:10px;padding:13px">✨ Auto Create Video</button><div class="status" id="autoStatus">Upload a video to begin.</div></div>
 </aside>
 <main class="center">
 <div><h1>Preview</h1><div class="muted">What you see here is the graphic composition over your original video.</div></div>
@@ -73,7 +72,7 @@ function drawPreview(){const t=video.currentTime||0;const s=scenes.find(x=>t>=x.
 function draw(){drawTimeline();loadProps();drawPreview();$("render").disabled=!videoId||!scenes.length}
 function tick(){const t=video.currentTime||0; $("clock").textContent=stamp(t)+" / "+stamp(duration);$("scrub").value=duration?Math.round(t/duration*1000):0;$("playhead").style.width=(duration?100*t/duration:0)+"%";drawPreview();requestAnimationFrame(tick)}
 video.addEventListener("loadedmetadata",()=>{duration=video.duration||0;$("durationLabel").textContent=stamp(duration);$("pstart").max=duration;$("pend").max=duration;draw()});
-$("file").onchange=async e=>{const f=e.target.files[0];if(!f)return;if(localUrl)URL.revokeObjectURL(localUrl);localUrl=URL.createObjectURL(f);video.src=localUrl;video.load();$("filemeta").textContent=f.name+" · "+(f.size/1048576).toFixed(1)+" MB";msg("uploadStatus","Uploading video to render server…");try{const fd=new FormData();fd.append("file",f);const d=await(await api("/api/talking-head/upload",{method:"POST",body:fd})).json();videoId=d.video_id;duration=d.duration;$("filemeta").textContent=d.filename+" · "+stamp(duration)+" · "+(d.size/1048576).toFixed(1)+" MB";$("srtBtn").disabled=false;draw();msg("uploadStatus","Video ready. Add graphic layers or generate SRT.")}catch(err){msg("uploadStatus",err.message,true)}};
+$("file").onchange=async e=>{const f=e.target.files[0];if(!f)return;if(localUrl)URL.revokeObjectURL(localUrl);localUrl=URL.createObjectURL(f);video.src=localUrl;video.load();$("filemeta").textContent=f.name+" · "+(f.size/1048576).toFixed(1)+" MB";msg("uploadStatus","Uploading video to render server…");try{const fd=new FormData();fd.append("file",f);const d=await(await api("/api/talking-head/upload",{method:"POST",body:fd})).json();videoId=d.video_id;duration=d.duration;$("filemeta").textContent=d.filename+" · "+stamp(duration)+" · "+(d.size/1048576).toFixed(1)+" MB";$("autoCreate").disabled=false;draw();msg("uploadStatus","Video ready. Tap Auto Create Video to edit automatically.")}catch(err){msg("uploadStatus",err.message,true)}};
 document.querySelectorAll("[data-add]").forEach(b=>b.onclick=()=>{if(!videoId){msg("uploadStatus","Upload a video first.",true);return}add(b.dataset.add)});
 $("addAtPlayhead").onclick=()=>{if(videoId)add("title")};$("duplicate").onclick=()=>{if(selected<0)return;const s=JSON.parse(JSON.stringify(scenes[selected]));s.id=String(Date.now());s.s=Math.min(duration-.1,s.s+Math.min(2,Math.max(.5,(s.e-s.s)*.25)));s.e=Math.min(duration,s.e+Math.min(2,Math.max(.5,(s.e-s.s)*.25)));scenes.push(s);select(scenes.length-1);draw()};
 $("delete").onclick=()=>{if(selected<0)return;scenes.splice(selected,1);selected=Math.min(selected,scenes.length-1);draw()};
@@ -92,14 +91,8 @@ $("render").onclick=async()=>{if(!videoId||!scenes.length)return;$("render").dis
 
 /* One-click AI automatic edit: transcribe -> AI scene plan -> render MP4. */
 (function(){
-  const oldButton=document.createElement("button");
-  oldButton.id="autoCreate"; oldButton.className="btn primary";
-  oldButton.textContent="✨ Auto Create Video";
-  oldButton.style.cssText="width:100%;margin-top:10px;padding:13px;font-size:14px";
-  const anchor=document.getElementById("srtBtn");
-  if(anchor && anchor.parentElement) anchor.parentElement.appendChild(oldButton);
-  const note=document.createElement("div"); note.id="autoStatus"; note.className="status";
-  if(anchor && anchor.parentElement) anchor.parentElement.appendChild(note);
+  const oldButton=document.getElementById("autoCreate");
+  const note=document.getElementById("autoStatus");
   oldButton.onclick=async()=>{
     if(!videoId){note.textContent="Upload a video first.";note.classList.add("error");return}
     oldButton.disabled=true; note.classList.remove("error");
