@@ -234,7 +234,10 @@ def build():
                 if not value: return
                 tf=os.path.join(folder,f"layer_{i}_{suffix}.txt")
                 with open(tf,"w",encoding="utf-8") as out: out.write(value.replace("\\","\\\\").replace(":","\\:").replace("'","\\'"))
-                opts=f"textfile='{tf}':fontcolor={colour}:fontsize={size}:x={x}:y={y}:enable='{enable}':shadowcolor=black@0.55:shadowx=2:shadowy=2"
+                anim=str(scene.get("animation") or "fade").lower()
+                if anim not in ("fade","zoom","none"): anim="fade"
+                alpha=f":alpha='if(lt(t\\,{start:.3f}+0.32)\\,max(0\\,(t-{start:.3f})/0.32)\\,1)'" if anim in ("fade","zoom") else ""
+                opts=f"textfile='{tf}':fontcolor={colour}:fontsize={size}:x={x}:y={y}:enable='{enable}':shadowcolor=black@0.55:shadowx=2:shadowy=2{alpha}"
                 if font: opts+=f":fontfile='{font}'"
                 chain.append("drawtext="+opts)
             add_text(ey,tx,ey,ey_size,"eyebrow",accent)
