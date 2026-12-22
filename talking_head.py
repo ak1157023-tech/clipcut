@@ -234,7 +234,7 @@ def build():
                 bw_anim=f"({bw})*min(1\\,max(0\\,(t-{start:.3f})/0.35))"
                 tx,ty,suby,ey="(w-text_w)/2","h*0.72","h*0.83","h*0.685"
                 title_size,sub_size,ey_size="h/19","h/32","h/48"
-                chain.append(f"drawbox=x={bx}:y={by}:w={bw}:h={bh}:color=0x101827@0.82:t=fill:enable='{enable}'")
+                chain.append(f"drawbox=x={bx}:y={by}:w={bw_anim}:h={bh}:color=0x101827@0.82:t=fill:enable='{enable}'")
                 chain.append(f"drawbox=x={bx}:y=ih*0.91:w={bw_anim}:h=ih*0.009:color={accent}@1:t=fill:enable='{enable}'")
             def add_text(value,x,y,size,suffix,colour="white"):
                 if not value: return
