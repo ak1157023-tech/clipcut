@@ -136,7 +136,7 @@ def auto_plan():
             "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
             params={"key": key},
             json={"contents":[{"parts":[{"text":prompt}]}],
-                  "generationConfig":{"responseMimeType":"application/json","temperature":0.35}},
+                  "generationConfig":{"responseMimeType":"application/json","temperature":0.35,"maxOutputTokens":8192}},
             timeout=(20, 180)
         )
         if response.status_code >= 400:
@@ -144,7 +144,10 @@ def auto_plan():
             return jsonify(error="AI scene planning failed. Check the Gemini API key and API quota."), 502
         payload = response.json()
         text_out = "".join(part.get("text", "") for candidate in payload.get("candidates", [])
-                           for part in candidate.get("content", {}).get("parts", []))
+                           for part in candidate.get("content", {}).get("parts", [])).strip()
+        text_out = re.sub(r"^```(?:json)?\\s*|\\s*```$", "", text_out, flags=re.I).strip()
+        if text_out.startswith("{") and "[" in text_out:
+            text_out = text_out[text_out.find("["):text_out.rfind("]") + 1]
         scenes = json.loads(text_out)
         if not isinstance(scenes, list) or not scenes:
             raise ValueError("AI did not return a valid scene plan.")
