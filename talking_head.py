@@ -125,11 +125,13 @@ def auto_plan():
     prompt = (
         "You are an expert documentary motion-graphics editor. Create a complete timed edit plan for the supplied talking-head transcript. "
         "Return ONLY a JSON array, no markdown. Each object must have s and e in seconds, type from title/lower/split/bullets/stat/quote/callout/chapter, "
-        "layout from full/split/lower, title, subtitle, eyebrow, bullets array, color hex, animation fade/zoom/none. "
+        "layout from full/split/lower, title, subtitle, eyebrow, bullets array, color hex, animation fade/zoom/none, "
+        "visual_type from bars/stat/steps/timeline/quote/none, visual_title, visual_items array (max 4 short labels), visual_values array (max 4 numbers 1-100), visual_icon (one simple emoji or short symbol), stat_value. "
+        "IMPORTANT: this is a documentary motion graphics edit, NOT a subtitle generator. Do not repeat spoken sentences as captions. Every scene should communicate one visual idea using an infographic: animated bar chart, big statistic, 3-step process, timeline, quote treatment, or symbolic icon. "
+        "Use concise editorial headlines and visual labels; subtitles are optional and should be short. For bars use only explicitly spoken numeric comparisons; if none exist, choose steps/timeline/icon/quote instead of inventing data. "
         "Use the transcript language. Keep the speaker's face visible: prefer split cards on the right and lower thirds; use full title cards sparingly. "
-        "Group sentences into meaningful beats; use 2-7 second scenes; cover the whole spoken content without excessive overlays. "
-        "Never invent facts or numbers. Use only figures explicitly spoken. Make concise professional headlines and varied cards. "
-        "Keep every time within video duration. Video duration: " + str(round(duration, 2)) + " seconds. Transcript:\n" + transcript
+        "Group speech into meaningful visual beats; use 3-8 second scenes; cover the whole spoken content without excessive overlays. "
+        "Never invent facts, numbers, dates, or statistics. Keep every time within video duration. Video duration: " + str(round(duration, 2)) + " seconds. Transcript:\\n" + transcript
     )
     try:
         response = requests.post(
@@ -169,6 +171,23 @@ def auto_plan():
                 scene["type"] = "callout"
             if not re.fullmatch(r"#[0-9a-fA-F]{6}", str(scene.get("color") or "")):
                 scene["color"] = "#55e0bd"
+            visual_type = str(scene.get("visual_type") or "steps").lower()
+            if visual_type not in ("bars", "stat", "steps", "timeline", "quote", "none"):
+                visual_type = "steps"
+            scene["visual_type"] = visual_type
+            scene["visual_title"] = _txt(scene.get("visual_title") or scene.get("title"), 70)
+            items = scene.get("visual_items") or scene.get("bullets") or []
+            if not isinstance(items, list): items = []
+            scene["visual_items"] = [_txt(x, 32) for x in items[:4] if _txt(x, 32)]
+            values = scene.get("visual_values") or []
+            if not isinstance(values, list): values = []
+            safe_values = []
+            for value in values[:4]:
+                try: safe_values.append(max(1, min(100, float(value))))
+                except (TypeError, ValueError): pass
+            scene["visual_values"] = safe_values
+            scene["stat_value"] = _txt(scene.get("stat_value"), 24)
+            scene["visual_icon"] = _txt(scene.get("visual_icon") or "✦", 4)
             cleaned.append(scene)
         if not cleaned:
             raise ValueError("AI could not create valid timed graphic scenes.")
@@ -249,6 +268,33 @@ def build():
             add_text(ey,tx,ey,ey_size,"eyebrow",accent)
             add_text(title,tx,ty,title_size,"title")
             add_text(subtitle,tx,suby,sub_size,"subtitle")
+            # Story-driven infographic layer: animated bars, steps, timeline or a hero statistic.
+            visual_type = str(scene.get("visual_type") or ("steps" if bullets else "none"))
+            visual_items = scene.get("visual_items") or bullets
+            visual_items = [_txt(x, 32) for x in visual_items[:4] if _txt(x, 32)]
+            visual_values = scene.get("visual_values") or []
+            # Place visuals within the card area; keep them compact so the speaker remains visible.
+            if visual_type == "stat":
+                stat = _txt(scene.get("stat_value") or (visual_items[0] if visual_items else ""), 24)
+                if stat:
+                    add_text(stat, tx, "h*0.54" if layout == "split" else "h*0.53",
+                             "h/11", f"hero_stat_{i}", accent)
+            elif visual_type in ("steps", "timeline", "quote") and visual_items:
+                base_y = "h*0.61" if layout == "split" else ("h*0.91" if layout == "lower" else "h*0.89")
+                for j, item in enumerate(visual_items[:4]):
+                    x_pos = f"w*{(0.57 + j*0.085):.3f}" if layout == "split" else f"w*{(0.12 + j*0.22):.3f}"
+                    add_text(("①②③④"[j] + "  " + item) if visual_type == "steps" else item,
+                             x_pos, base_y, "h/42", f"visual_{j}_{i}", "white")
+                    if visual_type == "timeline" and j < len(visual_items)-1:
+                        chain.append(f"drawbox=x=w*{(0.12+j*0.22):.3f}:y={base_y}:w=w*0.12:h=h*0.004:color={accent}@0.9:t=fill:enable='{enable}'")
+            elif visual_type == "bars":
+                vals = visual_values[:4] or [35, 55, 75]
+                for j, value in enumerate(vals):
+                    bxv = f"w*{(0.57+j*0.085):.3f}" if layout == "split" else f"w*{(0.16+j*0.19):.3f}"
+                    byv = "h*0.72" if layout == "split" else "h*0.80"
+                    barw = f"w*{(0.055):.3f}*min(1\\,max(0\\,(t-{start:.3f})/0.65))"
+                    barh = f"h*0.12*{max(0.01,min(1,float(value)/100)):.3f}*min(1\\,max(0\\,(t-{start:.3f})/0.65))"
+                    chain.append(f"drawbox=x={bxv}:y={byv}-({barh}):w={barw}:h={barh}:color={accent}@0.95:t=fill:enable='{enable}'")
             if bullets:
                 by0="h*0.56" if layout=="split" else ("h*0.885" if layout=="lower" else "h*0.87")
                 for j,bullet in enumerate(bullets):
