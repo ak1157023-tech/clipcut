@@ -129,7 +129,7 @@ def auto_plan():
         "Use the transcript language. Keep the speaker's face visible: prefer split cards on the right and lower thirds; use full title cards sparingly. "
         "Group sentences into meaningful beats; use 2-7 second scenes; cover the whole spoken content without excessive overlays. "
         "Never invent facts or numbers. Use only figures explicitly spoken. Make concise professional headlines and varied cards. "
-        "Keep every time within video duration. Video duration: " + str(round(duration, 2)) + " seconds. Transcript:\\n" + transcript
+        "Keep every time within video duration. Video duration: " + str(round(duration, 2)) + " seconds. Transcript:\n" + transcript
     )
     try:
         response = requests.post(
