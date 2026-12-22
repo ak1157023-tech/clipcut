@@ -272,6 +272,17 @@ def build():
             visual_type = str(scene.get("visual_type") or ("steps" if bullets else "none"))
             visual_items = scene.get("visual_items") or bullets
             visual_items = [_txt(x, 32) for x in visual_items[:4] if _txt(x, 32)]
+            visual_icon = _txt(scene.get("visual_icon") or "✦", 4)
+            visual_title = _txt(scene.get("visual_title") or "", 70)
+            if visual_type not in ("bars", "stat", "steps", "timeline", "quote", "none"):
+                visual_type = "steps"
+            if visual_title:
+                add_text(visual_title, tx, "h*0.49" if layout == "split" else "h*0.58",
+                         "h/34", f"visual_heading_{i}", accent)
+            if visual_icon and visual_type not in ("bars", "none"):
+                add_text(visual_icon, "w*0.57" if layout == "split" else "w*0.12",
+                         "h*0.55" if layout == "split" else "h*0.70",
+                         "h/16", f"visual_icon_{i}", accent)
             visual_values = scene.get("visual_values") or []
             # Place visuals within the card area; keep them compact so the speaker remains visible.
             if visual_type == "stat":
