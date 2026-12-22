@@ -19,7 +19,7 @@ input,select,textarea{width:100%;background:#0c1521;border:1px solid #34465a;bor
 @media(max-width:700px){.workspace{display:flex;flex-direction:column}.left{border-right:0;border-bottom:1px solid var(--line)}.toolgrid{grid-template-columns:repeat(4,1fr)}.center{padding:10px}.right{border-top:1px solid var(--line)}.top{padding:0 10px}.topright .btn{padding:7px}}
 </style></head><body>
 <div class="app">
-<header class="top"><div class="brand">Clip<span>Cut</span> / Motion Graphics Video</div><div class="topright"><button class="btn small" id="skill">Download Skill</button><a href="/">← ClipCut Home</a></div></header>
+<header class="top"><div class="brand">Clip<span>Cut</span> / Motion Graphics Video</div><div class="topright"><a href="/">← ClipCut Home</a></div></header>
 <div class="workspace">
 <aside class="left">
 <div class="section"><h1>Motion Graphics</h1><div class="muted">Turn a normal talking video into a designed video with animated information cards, titles and graphic layers.</div></div>
@@ -78,7 +78,7 @@ $("addAtPlayhead").onclick=()=>{if(videoId)add("title")};$("duplicate").onclick=
 $("delete").onclick=()=>{if(selected<0)return;scenes.splice(selected,1);selected=Math.min(selected,scenes.length-1);draw()};
 $("saveProps").onclick=saveProps;
 $("play").onclick=()=>video.paused?video.play():video.pause();$("back5").onclick=()=>video.currentTime=Math.max(0,video.currentTime-5);$("forward5").onclick=()=>video.currentTime=Math.min(duration,video.currentTime+5);$("scrub").oninput=()=>video.currentTime=duration*($("scrub").value/1000);video.addEventListener("timeupdate",drawPreview);requestAnimationFrame(tick);
-$("skill").onclick=()=>location.href="/api/talking-head/skill";
+
 function sceneExport(){return scenes.map(({id,name,...s})=>s)}
 let renderedUrl=null;
 function showRenderedVideo(blob,filename){if(renderedUrl)URL.revokeObjectURL(renderedUrl);renderedUrl=URL.createObjectURL(blob);const panel=$("outputPreview"),player=$("renderedVideo"),link=$("downloadRendered");player.src=renderedUrl;link.href=renderedUrl;link.download=filename;panel.classList.remove("hidden");panel.scrollIntoView({behavior:"smooth",block:"nearest"});player.load();}
