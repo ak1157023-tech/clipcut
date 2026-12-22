@@ -217,23 +217,25 @@ def build():
             chain=[]
             if layout=="split":
                 bx,by,bw,bh="iw*0.53","ih*0.13","iw*0.43","ih*0.74"
+                bw_anim=f"({bw})*min(1\\,max(0\\,(t-{start:.3f})/0.35))"
                 tx,ty,suby,ey="w*0.57","h*0.29","h*0.44","h*0.20"
                 title_size,sub_size,ey_size="h/23","h/34","h/48"
                 chain.append(f"drawbox=x={bx}:y={by}:w={bw_anim}:h={bh}:color=0x101827@0.91:t=fill:enable='{enable}'")
                 chain.append(f"drawbox=x={bx}:y={by}:w=iw*0.009:h={bh}:color={accent}@1:t=fill:enable='{enable}'")
             elif layout=="lower":
                 bx,by,bw,bh="iw*0.045","ih*0.75","iw*0.91","ih*0.19"
+                bw_anim=f"({bw})*min(1\\,max(0\\,(t-{start:.3f})/0.35))"
                 tx,ty,suby,ey="w*0.075","h*0.79","h*0.865","h*0.765"
                 title_size,sub_size,ey_size="h/27","h/42","h/55"
-                chain.append(f"drawbox=x={bx}:y={by}:w={bw}:h={bh}:color=0x101827@0.86:t=fill:enable='{enable}'")
+                chain.append(f"drawbox=x={bx}:y={by}:w={bw_anim}:h={bh}:color=0x101827@0.86:t=fill:enable='{enable}'")
                 chain.append(f"drawbox=x={bx}:y={by}:w=iw*0.008:h={bh}:color={accent}@1:t=fill:enable='{enable}'")
             else:
                 bx,by,bw,bh="iw*0.08","ih*0.67","iw*0.84","ih*0.25"
+                bw_anim=f"({bw})*min(1\\,max(0\\,(t-{start:.3f})/0.35))"
                 tx,ty,suby,ey="(w-text_w)/2","h*0.72","h*0.83","h*0.685"
                 title_size,sub_size,ey_size="h/19","h/32","h/48"
                 chain.append(f"drawbox=x={bx}:y={by}:w={bw}:h={bh}:color=0x101827@0.82:t=fill:enable='{enable}'")
                 chain.append(f"drawbox=x={bx}:y=ih*0.91:w={bw_anim}:h=ih*0.009:color={accent}@1:t=fill:enable='{enable}'")
-            bw_anim=f"({bw})*min(1\\,max(0\\,(t-{start:.3f})/0.35))"
             def add_text(value,x,y,size,suffix,colour="white"):
                 if not value: return
                 tf=os.path.join(folder,f"layer_{i}_{suffix}.txt")
