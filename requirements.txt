@@ -4,3 +4,4 @@ yt-dlp
 gunicorn
 Pillow
 edge-tts
+numpy
