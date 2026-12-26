@@ -40,6 +40,9 @@ def low_memory():
 def max_res(): return 720 if (low_memory() and os.environ.get("TH_FORCE_1080") != "1") else 1080
 
 
+_HEAVY = threading.Lock()  # on small servers only ONE heavy ffmpeg job (preview / audio / render) runs at a time
+
+
 class PlanError(Exception):
     def __init__(self, message, status=502): super().__init__(message); self.status = status
 
@@ -401,7 +404,7 @@ def transcribe():
         ffmpeg = shutil.which("ffmpeg")
         if not ffmpeg: return jsonify(error="FFmpeg is required to extract audio before transcription."), 503
         audio_path = os.path.join(item["folder"], "talking-head-audio.mp3")
-        ex = subprocess.run([ffmpeg, "-y", "-i", item["path"], "-vn", "-ac", "1", "-ar", "16000", "-b:a", "96k", audio_path], capture_output=True, text=True, timeout=600)
+        ex = subprocess.run([ffmpeg, "-y", "-threads", "1", "-i", item["path"], "-vn", "-ac", "1", "-ar", "16000", "-b:a", "96k", audio_path], capture_output=True, text=True, timeout=600)
         if ex.returncode or not os.path.isfile(audio_path) or not os.path.getsize(audio_path): return jsonify(error="Could not extract audio from this video."), 400
         with open(audio_path, "rb") as fh:
             resp = requests.post("https://api.elevenlabs.io/v1/speech-to-text", headers={"xi-api-key": key}, data=data, files={"file": ("talking-head-audio.mp3", fh, "audio/mpeg")}, timeout=(30, 600))
@@ -451,15 +454,18 @@ def _opts(b):
     if res > max_res(): res = max_res()
     threads = int(os.environ.get("TH_THREADS", "1" if low_memory() else "2"))
     return dict(style=str(b.get("style") or "modern"), res=res, quality=b.get("speed") if b.get("speed") in ("fast", "balanced", "quality") else "balanced",
-                sfx=bool(b.get("sfx", True)), zoom=f("zoom", 1.25, 1.0, 2.2), fx=f("fx", 0.5, 0, 1), fy=f("fy", 0.4, 0, 1), threads=threads)
+                sfx=bool(b.get("sfx", True)), zoom=f("zoom", 1.25, 1.0, 2.2), fx=f("fx", 0.5, 0, 1), fy=f("fy", 0.4, 0, 1), threads=threads, lowmem=low_memory())
 
 
 @talking_head_bp.post("/api/talking-head/preview")
 def preview():
     b = request.get_json(silent=True) or {}; item = _item(b.get("video_id"))
     if not item: return jsonify(error="Video expired. Please upload it again."), 404
-    if low_memory() and any(j["status"] == "running" for j in _JOBS.values()):
-        return jsonify(error="A render is running. Previews are paused to save memory; they come back when it finishes."), 409
+    locked = False
+    if low_memory():
+        if not _HEAVY.acquire(timeout=6):
+            return jsonify(error="The server is busy (rendering). Previews are paused to save memory and come back when it finishes."), 409
+        locked = True
     try:
         raw = dict(b.get("scene") or {}); raw.setdefault("s", 0)
         if not raw.get("e"): raw["e"] = float(raw.get("s") or 0) + 3
@@ -474,6 +480,8 @@ def preview():
     except (ValueError, TypeError) as e: return jsonify(error=str(e)[:240]), 400
     except Exception:
         current_app.logger.exception("Preview failed"); return jsonify(error="Preview failed."), 500
+    finally:
+        if locked: _HEAVY.release()
 
 
 def _run_job(jid, item, scenes, opts):
@@ -483,29 +491,37 @@ def _run_job(jid, item, scenes, opts):
         job.update(status="queued", msg="Waiting for a free render slot…")
         with _BUILD_SLOTS:
             if job.get("cancel"): job.update(status="cancelled", msg="Cancelled"); return
-            job.update(status="running", msg="Starting…")
-            out = os.path.join(job["folder"], "ClipCut-Motion-Graphics-Video.mp4"); spec = os.path.join(job["folder"], "job.json")
-            json.dump(dict(src=item["path"], scenes=scenes, opts=opts, out=out, workdir=job["folder"]), open(spec, "w", encoding="utf-8"))
-            proc = subprocess.Popen([sys.executable, os.path.join(HERE, "th_render.py"), spec], cwd=HERE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
-            job["proc"] = proc; err = ""
-            for line in proc.stdout:
-                line = line.strip()
-                if line.startswith("P "):
-                    parts = line.split(" ", 2)
-                    try: job.update(progress=round(float(parts[1]), 3), msg=parts[2] if len(parts) > 2 else "")
-                    except (ValueError, IndexError): pass
-                elif line.startswith("E "): err = line[2:]
-            rc = proc.wait(); job.pop("proc", None)
-            if job.get("cancel"): job.update(status="cancelled", msg="Cancelled")
-            elif rc == 0 and os.path.isfile(out): job.update(status="done", progress=1.0, msg="Your motion graphics video is ready.", path=out)
-            elif rc in (-9, 137) or "Out of memory" in err:
-                job.update(status="error", msg="The server ran out of memory while rendering. Choose 720p + Fast, or upgrade your Render plan (1 GB+ RAM) for Full HD.")
-            else:
-                current_app.logger.error("Motion Graphics render error (rc=%s): %s", rc, err)
-                job.update(status="error", msg="Video rendering failed. Check scene timing and try 720p / Fast.")
+            if low_memory(): _HEAVY.acquire()
+            try: _launch(job, jid, item, scenes, opts)
+            finally:
+                if low_memory(): _HEAVY.release()
     except Exception as e:
         current_app.logger.error("Motion Graphics job crashed: %s", e)
         job.update(status="error", msg="Video rendering failed. Please try again with 720p / Fast.")
+
+
+def _launch(job, jid, item, scenes, opts):
+    job.update(status="running", msg="Starting…")
+    out = os.path.join(job["folder"], "ClipCut-Motion-Graphics-Video.mp4"); spec = os.path.join(job["folder"], "job.json")
+    json.dump(dict(src=item["path"], scenes=scenes, opts=opts, out=out, workdir=job["folder"]), open(spec, "w", encoding="utf-8"))
+    proc = subprocess.Popen([sys.executable, os.path.join(HERE, "th_render.py"), spec], cwd=HERE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                            start_new_session=True, env=dict(os.environ, OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1"))
+    job["proc"] = proc; err = ""
+    for line in proc.stdout:
+        line = line.strip()
+        if line.startswith("P "):
+            parts = line.split(" ", 2)
+            try: job.update(progress=round(float(parts[1]), 3), msg=parts[2] if len(parts) > 2 else "")
+            except (ValueError, IndexError): pass
+        elif line.startswith("E "): err = line[2:]
+    rc = proc.wait(); job.pop("proc", None)
+    if job.get("cancel"): job.update(status="cancelled", msg="Cancelled")
+    elif rc == 0 and os.path.isfile(out): job.update(status="done", progress=1.0, msg="Your motion graphics video is ready.", path=out)
+    elif rc in (-9, 137) or "Out of memory" in err:
+        job.update(status="error", msg="The server ran out of memory while rendering. Choose 720p + Fast, or upgrade your Render plan (1 GB+ RAM) for Full HD.")
+    else:
+        current_app.logger.error("Motion Graphics render error (rc=%s): %s", rc, err)
+        job.update(status="error", msg="Video rendering failed. Check scene timing and try 720p / Fast.")
 
 
 @talking_head_bp.post("/api/talking-head/build")

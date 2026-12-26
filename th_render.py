@@ -7,6 +7,8 @@ info cards, lower-thirds, fades/slides and synthesized whoosh sound effects.
 import json, math, os, re, shutil, subprocess, sys, wave
 from functools import lru_cache
 
+for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "NUMEXPR_NUM_THREADS"): os.environ.setdefault(_v, "1")
+
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
@@ -436,7 +438,7 @@ def probe(path):
 
 
 def frame_at(src, t, W, H, out):
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{max(0, t):.3f}", "-i", src, "-frames:v", "1", "-vf",
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-threads", "1", "-filter_threads", "1", "-filter_complex_threads", "1", "-ss", f"{max(0, t):.3f}", "-i", src, "-frames:v", "1", "-vf",
                     f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H}", out], check=True, timeout=60)
     return Image.open(out).convert("RGB")
 
@@ -460,6 +462,7 @@ def render_video(src, scenes, opts, out_path, workdir, progress=lambda f, m="": 
     fps = 30; dur = info["dur"]; total_frames = int(math.floor(dur * fps)); threads = max(1, int(opts.get("threads", 1)))
     preset = {"fast": "ultrafast", "balanced": "veryfast", "quality": "medium"}.get(opts.get("quality", "balanced"), "veryfast")
     crf = {"fast": 25, "balanced": 21, "quality": 18}.get(opts.get("quality", "balanced"), 21)
+    if opts.get("lowmem") and opts.get("quality", "balanced") != "quality": preset, crf = "ultrafast", min(crf, 23)
     enc = ["-c:v", "libx264", "-preset", preset, "-crf", str(crf), "-pix_fmt", "yuv420p", "-r", str(fps), "-g", str(fps * 2),
            "-keyint_min", str(fps * 2), "-sc_threshold", "0", "-threads", str(threads), "-an"]
     zoom, fx, fy = float(opts.get("zoom", 1.25)), float(opts.get("fx", 0.5)), float(opts.get("fy", 0.4))
@@ -489,7 +492,7 @@ def render_video(src, scenes, opts, out_path, workdir, progress=lambda f, m="": 
             L = build_layers(sc, style, W, H); flt = [base_flt + "[base]"]
             bgp = os.path.join(workdir, f"bg_{i:03d}.png"); L["bg"].save(bgp); txp = os.path.join(workdir, f"tx_{i:03d}.png"); L["text"].save(txp)
             win, geo_r, lay = L["win"], L["geo"]["radius"], L["layout"]; del L
-            loop = ["-loop", "1", "-framerate", str(fps), "-t", f"{d:.4f}"]
+            loop = ["-threads", "1", "-loop", "1", "-framerate", str(fps), "-t", f"{d:.4f}"]
             cmd += loop + ["-i", bgp] + loop + ["-i", txp]
             fo = max(0.1, min(0.3, d / 4)); ti = 0.32 if d > 1.6 else 0.15
             flt.append(f"[1:v]format=yuva420p,fade=t=in:st=0:d=0.35:alpha=1,fade=t=out:st={d - 0.3:.3f}:d=0.3:alpha=1[bgf]")
@@ -523,8 +526,8 @@ def render_video(src, scenes, opts, out_path, workdir, progress=lambda f, m="": 
     lst = os.path.join(workdir, "list.txt"); open(lst, "w").write("".join(f"file '{s_}'\n" for s_ in segs))
     sfx = os.path.join(workdir, "sfx.wav"); use_sfx = bool(opts.get("sfx", True)) and cards
     if use_sfx: make_sfx(sfx, dur, [a / fps for a, b, sc in timeline if sc], gain=float(opts.get("sfx_gain", 0.55)))
-    cmd = ["ffmpeg", "-v", "error", "-y", "-threads", "1", "-f", "concat", "-safe", "0", "-i", lst, "-i", src]
-    if use_sfx: cmd += ["-i", sfx]
+    cmd = ["ffmpeg", "-v", "error", "-y", "-threads", "1", "-f", "concat", "-safe", "0", "-i", lst, "-threads", "1", "-i", src]
+    if use_sfx: cmd += ["-threads", "1", "-i", sfx]
     if info["audio"] and use_sfx: cmd += ["-filter_complex", "[1:a][2:a]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[a]", "-map", "0:v", "-map", "[a]"]
     elif info["audio"]: cmd += ["-map", "0:v", "-map", "1:a:0"]
     elif use_sfx: cmd += ["-map", "0:v", "-map", "2:a"]

@@ -1,9 +1,13 @@
-# ClipCut – Motion Graphics Video v3.1 (setup guide)
+# ClipCut – Motion Graphics Video v3.2 (setup guide)
 
 Ei update e tomar **Motion Graphics Video** tool ta video r moto sundor hoy: rounded speaker frame, icon card, highlight word, lower-third, stat/bar/steps/timeline, 4 ta style, fade/slide animation, whoosh sound.
 Tomar ager sob kichu (Gemini auto plan, ElevenLabs transcribe, `/motion-graphics-video` link, dashboard) ager moto-i kaj korbe.
 
-## 0) v3.1 e ki thik hoyeche (Render e crash hoyechilo)
+## 0) v3.2: abar OOM crash er fix
+Render er metrics e dekha gese memory 75 MB theke 30 sec e 470 MB e uthe server restart hoyechilo. Karon: ffmpeg `auto` thread use kore, Render host e core onek, tai ekta preview frame nilei 300+ MB lagchhilo (amar test e 1 thread = 76 MB, 32 thread = 347 MB). Ar preview ar render ekshathe cholchhilo.
+Ekhon: ffmpeg er **prottek input e thread = 1**, preview/render ekshathe chole na (ekta cholle arekta opekkha kore), render er age auto-preview bondho, ar low-memory server e ultrafast encoder use hoy. Test e 720p render er peak memory ~216 MB.
+
+## 0.1) v3.1 e ki thik hoyechilo (Render e crash hoyechilo)
 - Tomar Render service e **RAM matro 512 MB**. Ager version e render cholar somoy memory sesh hoye server **OOM kill** hoto, tai "Video expired" / "Request failed" ashto.
 - Ekhon render **alada process e** chole (crash korleo website mare na), ffmpeg er memory onek kom, ar 512 MB server e automatic **720p** e render hoy.
 - **Vertical (9:16) video** ekhon natively support kore: output o vertical (720×1280 ba 1080×1920) hoy. Ager version shob kichu landscape e crop korto.
