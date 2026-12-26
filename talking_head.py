@@ -174,34 +174,75 @@ _PUNCT = re.compile(r"[\s\.,;:!?।\"'“”‘’()\[\]\-–—…]+")
 def _toks(t): return [w for w in _PUNCT.split(str(t or "").lower()) if w]
 
 
-def snap_to_cues(scenes, srt, duration, lead=0.15):
-    """AI models guess times (often rounded to whole seconds). Lock every card to when its words are actually spoken."""
+def _same(a, b): return a == b or (min(len(a), len(b)) >= 3 and (a.startswith(b) or b.startswith(a)))
+
+
+def words_from_result(data):
+    """ElevenLabs word timestamps -> [(token, start, end)]."""
+    out = []
+    for w in data.get("words") or []:
+        if w.get("type") not in (None, "word"): continue
+        for tok in _toks(w.get("text")):
+            try: out.append((tok, float(w.get("start") or 0), float(w.get("end") or 0)))
+            except (TypeError, ValueError): pass
+    return out
+
+
+def words_from_cues(cues):
+    """No word timestamps (own SRT): spread each cue's words over its time by character length."""
+    out = []
+    for a, b, text in cues:
+        toks = _toks(text)
+        if not toks: continue
+        weights = [len(t) + 1 for t in toks]; total = float(sum(weights)); acc = 0.0
+        for t, wgt in zip(toks, weights):
+            out.append((t, a + (b - a) * acc / total, a + (b - a) * (acc + wgt) / total)); acc += wgt
+    return out
+
+
+def _align_words(title_toks, words, near):
+    """Find where the headline words are spoken. Returns (first_start, last_end) or None."""
+    n = len(title_toks); best = None
+    if not n: return None
+    for i in range(len(words)):
+        if abs(words[i][1] - near) > 10: continue
+        span = words[i:i + n + 5]; hit = []
+        for tt in title_toks:
+            j = next((k for k, w in enumerate(span) if k not in [h[0] for h in hit] and _same(tt, w[0])), None)
+            if j is not None: hit.append((j, span[j]))
+        score = len(hit) / n
+        if score >= 0.5 and hit and hit[0][0] == min(h[0] for h in hit):
+            first = min(h[1][1] for h in hit); last = max(h[1][2] for h in hit)
+            key = (round(score, 2), -abs(first - near))
+            if best is None or key > best[0]: best = (key, first, last)
+    return (best[1], best[2]) if best else None
+
+
+def snap_to_speech(scenes, srt, duration, words=None, lead=0.25):
+    """Lock every card to when its words are actually spoken (word-level if available, else cue-level)."""
     cues = parse_srt(srt)
-    if not cues or not scenes: return scenes
-    ctoks = [set(_toks(c[2])) for c in cues]; starts = [c[0] for c in cues]; ends = [c[1] for c in cues]; out = []
+    if not scenes or not (cues or words): return scenes, "none"
+    wl = words if words else words_from_cues(cues); level = "word" if words else "cue"
+    starts = [c[0] for c in cues]; ends = [c[1] for c in cues]; out = []; matched = 0
     for sc in scenes:
-        d0 = max(2.0, min(6.0, sc["e"] - sc["s"])); tt = set(_toks(sc["title"])); best = None
-        if tt:
-            for i, ct in enumerate(ctoks):
-                if abs(starts[i] - sc["s"]) > 8: continue
-                score = len(tt & ct) / len(tt)
-                if score >= 0.5:
-                    key = (score, -abs(starts[i] - sc["s"]))
-                    if best is None or key > best[0]: best = (key, i)
-        if best: st_ = starts[best[1]]
-        else:
-            near = min(starts, key=lambda x: abs(x - sc["s"])); st_ = near if abs(near - sc["s"]) <= 1.5 else sc["s"]
-        want = st_ + d0; cand = [x for x in ends if x >= st_ + 1.6]
-        if cand:
-            near = min(cand, key=lambda x: abs(x - want)); en = near if abs(near - want) <= 1.5 else want
-        else: en = want
-        out.append(dict(sc, s=round(max(0.0, st_ - lead), 2), e=round(min(float(duration), en), 2)))
+        d0 = max(2.4, min(5.5, sc["e"] - sc["s"])); hit = _align_words(_toks(sc["title"]), wl, sc["s"])
+        if hit:
+            matched += 1; st_ = hit[0]; en = max(st_ + d0, hit[1] + 0.9)
+        else:  # headline is a summary: fall back to the nearest cue boundaries
+            if starts:
+                near = min(starts, key=lambda x: abs(x - sc["s"])); st_ = near if abs(near - sc["s"]) <= 1.5 else sc["s"]
+            else: st_ = sc["s"]
+            want = st_ + d0; cand = [x for x in ends if x >= st_ + 1.6]
+            if cand:
+                near = min(cand, key=lambda x: abs(x - want)); en = near if abs(near - want) <= 1.5 else want
+            else: en = want
+        out.append(dict(sc, s=round(max(0.0, st_ - lead), 2), e=round(min(float(duration), min(en, st_ + 6.0)), 2)))
     out.sort(key=lambda x: x["s"])
     for prev, cur in zip(out, out[1:]):
-        if cur["s"] < prev["e"] + 0.2:  # keep a small breathing gap so cards cross-fade cleanly
+        if cur["s"] < prev["e"] + 0.2:
             prev["e"] = max(prev["s"] + 1.0, min(prev["e"], cur["s"] - 0.2))
             if cur["s"] < prev["e"]: cur["s"] = prev["e"]
-    return [x for x in out if x["e"] - x["s"] >= 0.8]
+    return [x for x in out if x["e"] - x["s"] >= 0.8], f"{level}-level ({matched}/{len(scenes)} matched to speech)"
 
 
 def _vary(scenes):
@@ -369,21 +410,25 @@ def providers():
     return dict(gemini=bool(os.environ.get("GEMINI_API_KEY", "").strip()), claude=bool(os.environ.get("ANTHROPIC_API_KEY", "").strip()))
 
 
-def make_plan(mode, srt, duration, style, density, creative, raw_json=None):
-    """Returns (scenes, planner_name, notice)."""
+def make_plan(mode, srt, duration, style, density, creative, raw_json=None, words=None):
+    """Returns (scenes, planner_name, notice, sync_info)."""
     creative = (creative + " " if creative else "") + f"Card density: {density}."
-    def snap(sc): return normalize(snap_to_cues(sc, srt, duration), duration) if srt else sc
-    if mode == "json": return _vary(snap(normalize(extract_json(raw_json), duration))), "json", ""
-    if mode == "builtin": return plan_builtin(srt, duration, density), "built-in", ""
-    if mode == "gemini": return _vary(snap(plan_gemini(srt, style, duration, creative))), "gemini", ""
-    if mode == "claude": return _vary(snap(plan_claude(srt, style, duration, creative))), "claude", ""
+    def snap(sc):
+        if not srt and not words: return sc, ""
+        sn, info = snap_to_speech(sc, srt, duration, words)
+        return normalize(sn, duration), info
+    if mode == "json": sc, info = snap(normalize(extract_json(raw_json), duration)); return _vary(sc), "json", "", info
+    if mode == "builtin": sc, info = snap(plan_builtin(srt, duration, density)); return sc, "built-in", "", info
+    if mode == "gemini": sc, info = snap(plan_gemini(srt, style, duration, creative)); return _vary(sc), "gemini", "", info
+    if mode == "claude": sc, info = snap(plan_claude(srt, style, duration, creative)); return _vary(sc), "claude", "", info
     pv = providers(); order = os.environ.get("PLAN_PROVIDER", "").strip().lower()
     chain = [p for p in ((order,) if order in ("gemini", "claude") else ("gemini", "claude")) if pv.get(p)]
     notice = ""
     for p in chain:
-        try: return _vary(snap((plan_gemini if p == "gemini" else plan_claude)(srt, style, duration, creative))), p, ""
+        try:
+            sc, info = snap((plan_gemini if p == "gemini" else plan_claude)(srt, style, duration, creative)); return _vary(sc), p, "", info
         except PlanError as e: notice = f"{e} The built-in planner was used instead."
-    return plan_builtin(srt, duration, density), "built-in", notice
+    sc, info = snap(plan_builtin(srt, duration, density)); return sc, "built-in", notice, info
 
 
 # ------------------------------------------------------------------ routes
@@ -449,6 +494,7 @@ def transcribe():
             current_app.logger.warning("ElevenLabs %s: %s", resp.status_code, (resp.text or "")[:1200]); return jsonify(error="ElevenLabs transcription failed. Check your API key, account credits and video audio."), 502
         result = resp.json(); srt = _srt(result)
         if not srt: return jsonify(error="No speech was detected in this video."), 422
+        item["words"] = words_from_result(result); item["words_srt"] = srt
         return jsonify(srt=srt, language_code=result.get("language_code"), language_probability=result.get("language_probability"))
     except requests.Timeout: return jsonify(error="Transcription timed out. Try a shorter video."), 504
     except requests.RequestException:
@@ -465,8 +511,9 @@ def _plan_response(b, item):
     srt = str(b.get("srt") or "").strip(); mode = str(b.get("mode") or "auto")
     if mode != "json" and not srt: return jsonify(error="Add subtitles first (auto transcription, an .srt file, or paste)."), 400
     try:
-        scenes, planner, notice = make_plan(mode, srt, item["duration"], str(b.get("style") or "modern"), str(b.get("density") or "normal"), _txt(b.get("creative"), 300), b.get("json"))
-        return jsonify(scenes=scenes, count=len(scenes), planner=planner, notice=notice)
+        words = item.get("words") if item.get("words_srt", "").strip() == srt.strip() else None  # word timestamps only if the SRT is the untouched ElevenLabs one
+        scenes, planner, notice, sync = make_plan(mode, srt, item["duration"], str(b.get("style") or "modern"), str(b.get("density") or "normal"), _txt(b.get("creative"), 300), b.get("json"), words)
+        return jsonify(scenes=scenes, count=len(scenes), planner=planner, notice=notice, sync=sync)
     except PlanError as e: return jsonify(error=str(e)), e.status
     except (ValueError, TypeError, KeyError) as e: return jsonify(error=str(e)[:300] or "Could not build a plan."), 400
 

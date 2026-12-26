@@ -1,9 +1,16 @@
-# ClipCut – Motion Graphics Video v3.3 (setup guide)
+# ClipCut – Motion Graphics Video v3.4 (setup guide)
 
 Ei update e tomar **Motion Graphics Video** tool ta video r moto sundor hoy: rounded speaker frame, icon card, highlight word, lower-third, stat/bar/steps/timeline, 4 ta style, fade/slide animation, whoosh sound.
 Tomar ager sob kichu (Gemini auto plan, ElevenLabs transcribe, `/motion-graphics-video` link, dashboard) ager moto-i kaj korbe.
 
-## 0) v3.3: card timing speech er sathe milano
+## 0) v3.4: card timing aro nikhut (word-level sync)
+Ager version card ke cue er shuru te boshato; kintu ekta cue 4-5 sec lomba, headline majhkhane bola hoy. Ekhon:
+- ElevenLabs er **prottek shobdo er timestamp** use kore card ta thik oi shobdo bolar ~0.25 sec age e boshe. Auto Create e eta automatic.
+- Nijer `.srt` dile shobdo gulo cue er moddhe okkhor onupate bhag kora hoy (cue-start er cheye onek kache, kintu ElevenLabs er moto nikhut noy).
+- Status e dekhabe: "Timing: word-level (N/M matched to speech)". Jodi kono card er headline speech theke alada hoy (summary), seta cue-level e snap hoy.
+- Tarpor o kichu ektu age/pore thakle Render panel er **Card timing shift** use koro (`-0.3` / `+0.3`).
+
+## 0.1) v3.3: card timing speech er sathe milano
 Test kore dekhechi: render pipeline nijei frame ar audio level e perfectly sync thake (25 / 29.97 / 60 fps source e). Shomossha chhilo AI plan: Gemini card er shomoy gol sonkhay (4s, 9s, 15s…) dito, tai card speech theke age/pore ashto.
 Ekhon:
 - Plan er por app **SRT er exact cue shomoy** er sathe card lock kore: card er headline kon cue te bola hoyeche seta khuje ber kore oi cue er start e card boshay (0.15 sec age theke, jate text bolar shomoy-i dekha jay).
