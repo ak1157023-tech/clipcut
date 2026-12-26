@@ -456,6 +456,7 @@ def cover_filter(sw, sh, W, H):
 
 
 def render_video(src, scenes, opts, out_path, workdir, progress=lambda f, m="": None, cancel=lambda: False):
+    workdir = os.path.abspath(workdir); out_path = os.path.abspath(out_path); src = os.path.abspath(src)
     info = probe(src); res = int(opts.get("res", 1080)); portrait = is_portrait(info)
     if portrait: W, H = (720, 1280) if res == 720 else (1080, 1920)
     else: W, H = (1280, 720) if res == 720 else (1920, 1080)
@@ -494,9 +495,9 @@ def render_video(src, scenes, opts, out_path, workdir, progress=lambda f, m="": 
             win, geo_r, lay = L["win"], L["geo"]["radius"], L["layout"]; del L
             loop = ["-threads", "1", "-loop", "1", "-framerate", str(fps), "-t", f"{d:.4f}"]
             cmd += loop + ["-i", bgp] + loop + ["-i", txp]
-            fo = max(0.1, min(0.3, d / 4)); ti = 0.32 if d > 1.6 else 0.15
-            flt.append(f"[1:v]format=yuva420p,fade=t=in:st=0:d=0.35:alpha=1,fade=t=out:st={d - 0.3:.3f}:d=0.3:alpha=1[bgf]")
-            flt.append(f"[2:v]format=yuva420p,fade=t=in:st={ti}:d=0.4:alpha=1,fade=t=out:st={d - fo:.3f}:d={fo:.3f}:alpha=1[txf]")
+            fo = max(0.1, min(0.3, d / 4)); ti = 0.15 if d > 1.6 else 0.08
+            flt.append(f"[1:v]format=yuva420p,fade=t=in:st=0:d=0.25:alpha=1,fade=t=out:st={d - 0.3:.3f}:d=0.3:alpha=1[bgf]")
+            flt.append(f"[2:v]format=yuva420p,fade=t=in:st={ti}:d=0.3:alpha=1,fade=t=out:st={d - fo:.3f}:d={fo:.3f}:alpha=1[txf]")
             last = "[base]"; flt.append(f"{last}[bgf]overlay=0:0:format=auto[o1]"); last = "[o1]"
             if win:
                 x, y, w, h = win; mp = os.path.join(workdir, f"mk_{i:03d}.png"); rounded_mask(w, h, geo_r).save(mp)
@@ -505,15 +506,15 @@ def render_video(src, scenes, opts, out_path, workdir, progress=lambda f, m="": 
                 cx_, cy_ = int((sw - cwid) * min(1, max(0, fx))), int((sh - chei) * min(1, max(0, fy)))
                 flt.append(f"[0:v]fps={fps},crop={cwid}:{chei}:{cx_}:{cy_},scale={w}:{h}:flags=bicubic,format=yuva420p[sv]")
                 flt.append("[3:v]format=gray[mk]"); flt.append("[sv][mk]alphamerge[svm]")
-                flt.append(f"[svm]fade=t=in:st=0.08:d=0.4:alpha=1,fade=t=out:st={d - 0.3:.3f}:d=0.3:alpha=1[win]")
+                flt.append(f"[svm]fade=t=in:st=0.03:d=0.3:alpha=1,fade=t=out:st={d - 0.3:.3f}:d=0.3:alpha=1[win]")
                 slide_amt = 70 if not portrait else 90
                 if lay == "full" or portrait:
                     sgn = "+"
-                    xx = str(x); slide = f"y='{y}{sgn}{slide_amt}*pow(max(0,1-(t-0.08)/0.55),3)'"
+                    xx = str(x); slide = f"y='{y}{sgn}{slide_amt}*pow(max(0,1-(t-0.03)/0.45),3)'"
                 else:
-                    sgn = "-" if lay != "split_right" else "+"; xx = f"'{x}{sgn}{slide_amt}*pow(max(0,1-(t-0.08)/0.55),3)'"; slide = f"y={y}"
+                    sgn = "-" if lay != "split_right" else "+"; xx = f"'{x}{sgn}{slide_amt}*pow(max(0,1-(t-0.03)/0.45),3)'"; slide = f"y={y}"
                 flt.append(f"{last}[win]overlay=x={xx}:{slide}:format=auto[o2]"); last = "[o2]"
-            flt.append(f"{last}[txf]overlay=x=0:y='46*pow(max(0,1-(t-{ti})/0.55),3)':format=auto[v]")
+            flt.append(f"{last}[txf]overlay=x=0:y='46*pow(max(0,1-(t-{ti})/0.45),3)':format=auto[v]")
             cmd += ["-filter_complex", ";".join(flt), "-map", "[v]"]
         cmd += enc + ["-frames:v", str(frames), seg]
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=max(300, int(d * 60)))

@@ -10,7 +10,7 @@ Act as a senior documentary motion-graphics editor. Convert the supplied SRT tra
 ## Output contract
 
 Each scene is an object with:
-- s, e: start and end in seconds (numbers, inside the video duration, scenes never overlap)
+- s, e: start and end in seconds. COPY them exactly from the SRT: s = start time of the cue where the card's words are first spoken, e = end time of a later cue. Never round or invent times. Scenes never overlap.
 - layout: "lower" | "split" | "split_right" | "full"
 - title: short headline, 2–7 words (required)
 - subtitle: optional supporting line, up to ~8 words
@@ -43,7 +43,7 @@ Example:
 
 1. Read every cue and preserve its meaning. Never invent facts, names, numbers, dates, statistics or quotations; every word must come from the transcript.
 2. Group nearby cues into meaningful visual beats. Do not create a card for every subtitle line, and do not repeat spoken sentences as captions.
-3. Scenes last 2.5–6 seconds. Leave short gaps (1–3 s) with no card so the speaker is seen on their own.
+3. Timing is critical: the card must appear when its words are spoken. Use the exact SRT cue times. Scenes last 2.5–6 seconds. Leave short gaps (1–3 s) with no card so the speaker is seen on their own.
 4. Never use the same layout twice in a row. Open with "lower". Use "split" for dates/places/lists, "split_right" for ideas/people/stats, "full" for section changes and the final line.
 5. Use infographics only when the transcript supports them: "stat" for one spoken number, "bars" only when numbers are explicitly compared, "steps" for sequences, "timeline" for dates/years in order. If there is no data, use a plain headline or bullets instead.
 6. Headlines are short. Put dates, numbers and names exactly as spoken. Use the language of the transcript.

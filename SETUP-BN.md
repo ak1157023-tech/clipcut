@@ -1,9 +1,18 @@
-# ClipCut – Motion Graphics Video v3.2 (setup guide)
+# ClipCut – Motion Graphics Video v3.3 (setup guide)
 
 Ei update e tomar **Motion Graphics Video** tool ta video r moto sundor hoy: rounded speaker frame, icon card, highlight word, lower-third, stat/bar/steps/timeline, 4 ta style, fade/slide animation, whoosh sound.
 Tomar ager sob kichu (Gemini auto plan, ElevenLabs transcribe, `/motion-graphics-video` link, dashboard) ager moto-i kaj korbe.
 
-## 0) v3.2: abar OOM crash er fix
+## 0) v3.3: card timing speech er sathe milano
+Test kore dekhechi: render pipeline nijei frame ar audio level e perfectly sync thake (25 / 29.97 / 60 fps source e). Shomossha chhilo AI plan: Gemini card er shomoy gol sonkhay (4s, 9s, 15s…) dito, tai card speech theke age/pore ashto.
+Ekhon:
+- Plan er por app **SRT er exact cue shomoy** er sathe card lock kore: card er headline kon cue te bola hoyeche seta khuje ber kore oi cue er start e card boshay (0.15 sec age theke, jate text bolar shomoy-i dekha jay).
+- Animation ektu druto shuru hoy (text ager cheye ~0.17 sec age ashe).
+- Prompt/Skill e stricter timing rule dewa hoyeche.
+- Notun **"Card timing shift (seconds)"** box (Render panel e): sob card ekshathe shift kora jay. Card deri te ashle `-0.3`, age ashle `+0.3` dao.
+- Timeline e kono card er Start/End nijer haate thik korle seta-i final thake.
+
+## 0.0) v3.2: abar OOM crash er fix
 Render er metrics e dekha gese memory 75 MB theke 30 sec e 470 MB e uthe server restart hoyechilo. Karon: ffmpeg `auto` thread use kore, Render host e core onek, tai ekta preview frame nilei 300+ MB lagchhilo (amar test e 1 thread = 76 MB, 32 thread = 347 MB). Ar preview ar render ekshathe cholchhilo.
 Ekhon: ffmpeg er **prottek input e thread = 1**, preview/render ekshathe chole na (ekta cholle arekta opekkha kore), render er age auto-preview bondho, ar low-memory server e ultrafast encoder use hoy. Test e 720p render er peak memory ~216 MB.
 

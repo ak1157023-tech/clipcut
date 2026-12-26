@@ -168,6 +168,42 @@ def normalize(scenes, duration):
     return res
 
 
+_PUNCT = re.compile(r"[\s\.,;:!?।\"'“”‘’()\[\]\-–—…]+")
+
+
+def _toks(t): return [w for w in _PUNCT.split(str(t or "").lower()) if w]
+
+
+def snap_to_cues(scenes, srt, duration, lead=0.15):
+    """AI models guess times (often rounded to whole seconds). Lock every card to when its words are actually spoken."""
+    cues = parse_srt(srt)
+    if not cues or not scenes: return scenes
+    ctoks = [set(_toks(c[2])) for c in cues]; starts = [c[0] for c in cues]; ends = [c[1] for c in cues]; out = []
+    for sc in scenes:
+        d0 = max(2.0, min(6.0, sc["e"] - sc["s"])); tt = set(_toks(sc["title"])); best = None
+        if tt:
+            for i, ct in enumerate(ctoks):
+                if abs(starts[i] - sc["s"]) > 8: continue
+                score = len(tt & ct) / len(tt)
+                if score >= 0.5:
+                    key = (score, -abs(starts[i] - sc["s"]))
+                    if best is None or key > best[0]: best = (key, i)
+        if best: st_ = starts[best[1]]
+        else:
+            near = min(starts, key=lambda x: abs(x - sc["s"])); st_ = near if abs(near - sc["s"]) <= 1.5 else sc["s"]
+        want = st_ + d0; cand = [x for x in ends if x >= st_ + 1.6]
+        if cand:
+            near = min(cand, key=lambda x: abs(x - want)); en = near if abs(near - want) <= 1.5 else want
+        else: en = want
+        out.append(dict(sc, s=round(max(0.0, st_ - lead), 2), e=round(min(float(duration), en), 2)))
+    out.sort(key=lambda x: x["s"])
+    for prev, cur in zip(out, out[1:]):
+        if cur["s"] < prev["e"] + 0.2:  # keep a small breathing gap so cards cross-fade cleanly
+            prev["e"] = max(prev["s"] + 1.0, min(prev["e"], cur["s"] - 0.2))
+            if cur["s"] < prev["e"]: cur["s"] = prev["e"]
+    return [x for x in out if x["e"] - x["s"] >= 0.8]
+
+
 def _vary(scenes):
     """AI plans often repeat 'split'; alternate left/right so the edit feels alive."""
     for a, b in zip(scenes, scenes[1:]):
@@ -261,7 +297,7 @@ def plan_builtin(srt_text, duration, density="normal"):
                     ci += 1; layout = order[ci % len(order)]
                     if layout == last: ci += 1; layout = order[ci % len(order)]
         dur = min(b - a, cap if layout != "lower" else cap + 0.6)
-        s = round(a + 0.2, 2); e = round(min(b, s + dur), 2)
+        s = round(max(0.0, a - 0.15), 2); e = round(min(b, s + dur), 2)
         scenes.append(dict(s=s, e=e, layout=layout, title=title, subtitle=sub, label=label, icon=icon, highlight=hl, visual_type=vt, stat_value=stat)); last = layout
     return normalize(scenes, duration)
 
@@ -272,7 +308,7 @@ def _skill_text(): return Path(HERE, "talking_head_skill.md").read_text(encoding
 
 def make_prompt(srt, style, duration, creative=""):
     return (f"Create a complete motion-graphics scene plan for a {style} style talking-head video. Video duration: {duration:.2f} seconds. "
-            "Return ONLY a valid JSON array that follows the Skill schema. Keep every timestamp inside the video duration. Keep the speaker visible and in focus."
+            "Return ONLY a valid JSON array that follows the Skill schema. TIMING RULE: every scene must start at the exact start time of an SRT cue and end at the exact end time of an SRT cue (copy the numbers from the SRT; never round or invent times), and the card must appear when its words are spoken. Keep every timestamp inside the video duration. Keep the speaker visible and in focus."
             + (f" Creative direction: {creative}" if creative else "") + "\n\nSRT TRANSCRIPT:\n" + srt)
 
 
@@ -336,15 +372,16 @@ def providers():
 def make_plan(mode, srt, duration, style, density, creative, raw_json=None):
     """Returns (scenes, planner_name, notice)."""
     creative = (creative + " " if creative else "") + f"Card density: {density}."
-    if mode == "json": return _vary(normalize(extract_json(raw_json), duration)), "json", ""
+    def snap(sc): return normalize(snap_to_cues(sc, srt, duration), duration) if srt else sc
+    if mode == "json": return _vary(snap(normalize(extract_json(raw_json), duration))), "json", ""
     if mode == "builtin": return plan_builtin(srt, duration, density), "built-in", ""
-    if mode == "gemini": return _vary(plan_gemini(srt, style, duration, creative)), "gemini", ""
-    if mode == "claude": return _vary(plan_claude(srt, style, duration, creative)), "claude", ""
+    if mode == "gemini": return _vary(snap(plan_gemini(srt, style, duration, creative))), "gemini", ""
+    if mode == "claude": return _vary(snap(plan_claude(srt, style, duration, creative))), "claude", ""
     pv = providers(); order = os.environ.get("PLAN_PROVIDER", "").strip().lower()
     chain = [p for p in ((order,) if order in ("gemini", "claude") else ("gemini", "claude")) if pv.get(p)]
     notice = ""
     for p in chain:
-        try: return _vary((plan_gemini if p == "gemini" else plan_claude)(srt, style, duration, creative)), p, ""
+        try: return _vary(snap((plan_gemini if p == "gemini" else plan_claude)(srt, style, duration, creative))), p, ""
         except PlanError as e: notice = f"{e} The built-in planner was used instead."
     return plan_builtin(srt, duration, density), "built-in", notice
 
@@ -529,8 +566,12 @@ def build():
     _purge(); b = request.get_json(silent=True) or {}; item = _item(b.get("video_id"))
     if not item: return jsonify(error="Video expired. Please upload it again."), 404
     if not shutil.which("ffmpeg"): return jsonify(error="FFmpeg is not installed on this server."), 503
-    try: scenes = normalize(b.get("scenes"), item["duration"])
-    except ValueError as e: return jsonify(error=str(e)), 400
+    try:
+        off = max(-3.0, min(3.0, float(b.get("offset") or 0)))
+        raw = [dict(x, s=float(x.get("s", 0)) + off, e=float(x.get("e", 0)) + off) if isinstance(x, dict) and off else x for x in (b.get("scenes") or [])]
+        raw = [dict(x, s=max(0.0, x["s"])) if isinstance(x, dict) and off else x for x in raw]
+        scenes = normalize(raw, item["duration"])
+    except (ValueError, TypeError) as e: return jsonify(error=str(e)), 400
     jid = uuid.uuid4().hex; folder = tempfile.mkdtemp(prefix="clipcut_motion_")
     with _LOCK: _JOBS[jid] = dict(status="queued", progress=0.0, msg="Queued", folder=folder, t=time.time(), cancel=False)
     app = current_app._get_current_object()
